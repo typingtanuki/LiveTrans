@@ -115,10 +115,19 @@ Keep README as onboarding/navigation and link pages under Tutorials, How-to guid
 
 ## LiveTrans application conventions
 
-- Android-first Kotlin Multiplatform application. The Android app is `:composeApp`; domain/session behavior is in `composeApp/src/commonMain`, common tests in `composeApp/src/commonTest`.
-- Use JDK 21, the checked-in Gradle wrapper, Android SDK platform 37, and `./gradlew :composeApp:testDebugUnitTest :composeApp:lintDebug detekt` for local verification. CI runs these gates independently; Android lint warnings and all detekt findings fail the build.
-- Shared recognition input is mono float PCM at 16 kHz. `ConversationProcessor` serializes recognition calls, detects a language for a new speech run, persists non-empty recognized text through `TranscriptStore`, and clears the active language only after a gap strictly greater than 10,000 ms. Explicit recording stop/error must call `reset()`.
-- `LocalSpeechEngine` is an interface only. Never substitute network speech recognition. Do not claim recording/transcription, model download, persistent history, copy/share, or native inference works until Android adapters and device tests exist.
-- Upstream tinyasr provides C APIs and compressed assets, but this repository has no configured Android/KMP artifact. Native integration must handle Android ABIs, model decompression/validation, tinylid candidate filtering over installed models, lifetime/thread safety, microphone permission, atomic downloads, and cleanup. Preserve model license/attribution.
-- Transcript text must remain local. Use Android share intent/clipboard APIs only after explicit user action; never upload audio or transcript content. Define deletion and migration behavior for any storage.
-- `.github/workflows/ci.yml` is the GitHub Actions gate. Metafac CLI setup does not run a workflow graph. Do not claim a Metafac graph is active until a host wires, selects, and tests it; current CI runs fixed Gradle gates and does not execute a Metafac graph.
+- Android-first Kotlin Multiplatform app. The Android app is `:composeApp`; shared domain/UI are in `commonMain`, tests in `commonTest`. The current runtime target is Android.
+- Toolchain: JDK 21, Android SDK platform 37, build-tools 37.0.0, NDK 30.0.16248370, Cargo, Rust stable, targets `aarch64-linux-android` and `x86_64-linux-android`.
+- Required local gates:
+  ```bash
+  cargo fmt --manifest-path native/tinyasr-jni/Cargo.toml -- --check
+  cargo clippy --manifest-path native/tinyasr-jni/Cargo.toml --locked --all-targets -- -D warnings
+  cargo test --manifest-path native/tinyasr-jni/Cargo.toml --locked
+  ./gradlew --no-daemon :composeApp:testDebugUnitTest :composeApp:lintDebug detekt :composeApp:assembleDebug
+  ```
+  Android lint treats warnings as errors; detekt has zero tolerated findings. `assembleDebug` builds and packages JNI libraries for arm64-v8a and x86_64.
+- Android capture is mono PCM16, converted to mono float at 16 kHz, in one-second windows. Silero VAD rejects non-speech windows. `ConversationProcessor` serializes recognition and clears its active language only after a gap strictly greater than 10,000 ms; exact 10,000 ms remains in the current run. Stop and capture failure call `reset()`.
+- `AndroidTinyAsrEngine` implements `LocalSpeechEngine` using `TinyAsrNative` JNI over the pinned Rust tinyasr crate. tinylid candidates come from installed `ASR_MODEL_CATALOG` language tags. ASR packages are loaded lazily and only one model remains resident. `AndroidModelRepository` inflates gzip assets from pinned revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` into app-private files and atomically moves completed downloads.
+- `AndroidTranscriptStore` persists non-empty text in private SQLite. User-initiated clipboard/share actions use Android APIs. Audio and transcript text remain local; network is only for optional ASR, LID, and VAD model downloads. Clearing history deletes transcript rows.
+- Do not substitute network speech recognition. Native model files are pinned and must keep their upstream license/attribution. Keep JNI object access serialized, release handles on lifecycle exit, and check microphone permission at the capture boundary as well as in the UI.
+- `source-wiki` is the source for technical pages. Author/update pages with its CLI, then run `source-wiki generate docs`; never edit generated docs directly.
+- `.github/workflows/ci.yml` is the executable CI host and runs fixed Rust and Gradle gates. `metafac prime` found no trusted plugin entries and there is no host-wired Metafac workflow engine here. Do not claim CI is a Metafac graph; keep this blocker explicit until a supported host wires and tests one.

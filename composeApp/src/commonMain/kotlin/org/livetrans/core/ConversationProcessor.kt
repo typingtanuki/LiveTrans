@@ -34,6 +34,7 @@ class ConversationProcessor(
     private val installedLanguageTags: Set<String>,
     private val nowMillis: () -> Long,
     private val newId: () -> String,
+    private val timestampMillis: () -> Long = nowMillis,
 ) {
     private val mutex = Mutex()
     private var currentLanguage: String? = null
@@ -63,8 +64,8 @@ class ConversationProcessor(
             id = newId(),
             languageTag = language,
             text = text,
-            startedAtMillis = currentTime,
-            endedAtMillis = nowMillis(),
+            startedAtMillis = timestampMillis(),
+            endedAtMillis = timestampMillis(),
         )
         store.append(segment)
         segment

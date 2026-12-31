@@ -1,33 +1,27 @@
 # LiveTrans
 
-Android-first Kotlin Multiplatform conversation transcription app foundation. The shared conversation processor is designed for local tinyasr transcription with tinylid language detection; audio input is mono float PCM at 16 kHz and a silence gap strictly greater than 10 seconds clears the detected language before the next speech window.
+Android-first Kotlin Multiplatform app for local, multilingual conversation transcription. Select and download ASR language packages; tinylid detects among installed language tags, then tinyasr transcribes speech on-device. A silence gap greater than 10 seconds starts a fresh language-detection run.
+
+## Features
+
+- Android microphone capture as mono 16 kHz audio, with Silero VAD filtering.
+- Pinned, optional language-model downloads; only one ASR model stays loaded at a time.
+- Local SQLite transcript history with Android copy and share actions.
+- No audio or transcript upload. Internet access is used only for model downloads.
 
 ## Build and verify
 
-Requirements: JDK 21, Android SDK platform 37, and network access on first wrapper use to fetch the pinned Gradle distribution.
+Requirements: JDK 21, Android SDK platform 37, build-tools 37.0.0, NDK 30.0.16248370, Cargo, and Rust stable with `aarch64-linux-android` and `x86_64-linux-android` targets. Set `ANDROID_HOME` or `ANDROID_SDK_ROOT`.
 
 ```bash
-./gradlew :composeApp:testDebugUnitTest
-./gradlew :composeApp:lintDebug
-./gradlew detekt
+cargo fmt --manifest-path native/tinyasr-jni/Cargo.toml -- --check
+cargo clippy --manifest-path native/tinyasr-jni/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path native/tinyasr-jni/Cargo.toml --locked
+./gradlew --no-daemon :composeApp:testDebugUnitTest :composeApp:lintDebug detekt :composeApp:assembleDebug
 ```
 
-`allTests` covers shared session behavior. Android SDK lint treats warnings as errors; detekt fails on any finding.
+The Gradle build packages native libraries for arm64-v8a and x86_64. GitHub Actions runs these checks. See the [build guide](docs/how-tos/build-and-verify.md) and [conversation-processing explanation](docs/explanations/conversation-processing.md).
 
-## Implementation status
+## Pipeline status
 
-The repository currently contains the KMP app shell and tested shared session orchestration. It does **not** yet contain microphone capture, a tinyasr/tinylid Android native bridge, downloadable model management, durable transcript history, or copy/share UI. The current screen states this clearly and never captures audio. The related implementation is tracked in Beads. No online ASR fallback is permitted.
-
-## Documentation
-
-### Tutorials
-
-### How-to guides
-
-- [Build and verify the Android app](docs/how-tos/build-and-verify.md)
-
-### Reference
-
-### Explanations
-
-- [Conversation processing and language boundaries](docs/explanations/conversation-processing.md)
+CI is integrated through `.github/workflows/ci.yml`. `metafac prime` found no trusted plugins and this repository has no host-wired Metafac workflow engine; do not treat the GitHub Actions workflow as a Metafac graph.

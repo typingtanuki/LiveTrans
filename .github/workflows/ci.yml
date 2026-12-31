@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -18,7 +18,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-37"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370"
+      - run: cargo fmt --manifest-path native/tinyasr-jni/Cargo.toml -- --check
+      - run: cargo clippy --manifest-path native/tinyasr-jni/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo test --manifest-path native/tinyasr-jni/Cargo.toml --locked
       - run: ./gradlew --no-daemon :composeApp:testDebugUnitTest
-      - run: ./gradlew --no-daemon :composeApp:lintDebug
-      - run: ./gradlew --no-daemon detekt
+      - run: ./gradlew --no-daemon :composeApp:lintDebug detekt :composeApp:assembleDebug

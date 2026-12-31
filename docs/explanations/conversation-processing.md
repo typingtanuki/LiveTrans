@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 1
+revision: 2
 trailingNewlines: 0
-description: "Explains the shared audio-to-transcript session contract, language detection boundary, 10-second pause rule, and current Android runtime gap."
+description: "Explains on-device model downloads, tinylid detection, tinyasr transcription, ten-second speaker-language boundaries, and local transcript storage."
 quadrant: explanation
 ---
 
@@ -12,8 +12,18 @@ quadrant: explanation
 
 # Conversation processing and language boundaries
 
-The shared KMP domain receives speech windows as mono float PCM at 16 kHz. ConversationProcessor serializes recognition calls, detects one language from the currently installed language set when a speaker run starts, then sends subsequent speech windows to that language recognizer. Empty results and language codes outside the installed set are ignored.
+## Audio and detection
 
-A gap strictly greater than 10,000 milliseconds clears the active language. The next speech window starts a new detection pass. A gap of exactly 10,000 milliseconds does not reset detection. Explicit recording stop or capture failure must call reset(). Non-empty results are appended through TranscriptStore.
+Android captures mono PCM16 at 16 kHz and converts one-second windows to float audio. Silero VAD filters windows without speech. The Android engine uses the pinned tinyasr/tinylid native library through JNI; speech recognition itself has no network dependency. Model downloads use HTTPS from the pinned upstream revision and are stored under the application private `filesDir/speech-models` directory.
 
-LocalSpeechEngine is an interface only. The upstream tinyasr/tinylid project documents C APIs and model assets, but this repository does not yet package an Android native runtime or audio capture adapter. The Android UI therefore does not record or transcribe yet. Keep audio local; do not replace the missing native integration with network speech recognition.
+The installed model catalog supplies the language candidates to tinylid. At the start of a speaker-language run, the detector selects one installed language, then tinyasr transcribes subsequent speech windows for that language. The ASR package is loaded lazily and only one ASR model remains resident at a time to limit memory use. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language, that window is skipped.
+
+## Pause boundary
+
+`ConversationProcessor` serializes recognition calls and tracks monotonic elapsed time separately from wall-clock transcript timestamps. A gap strictly greater than 10,000 milliseconds clears the active language; the next speech window starts a new detection pass. A gap of exactly 10,000 milliseconds does not reset detection. Explicit stop and capture failure reset the processor.
+
+## Local transcript data
+
+Non-empty segments are appended to the app private SQLite database. The UI lists stored segments and exposes Android clipboard and share-sheet actions. Clearing history deletes the stored rows. Audio and transcript text are not uploaded; network access is used only to fetch optional language and foundational VAD/LID model files.
+
+Shared tests cover language selection, empty transcript handling, persistence boundaries, and the exact ten-second reset edge.
