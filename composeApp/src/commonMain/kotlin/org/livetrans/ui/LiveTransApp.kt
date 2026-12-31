@@ -74,6 +74,7 @@ data class ModelOption(
     val languageTags: List<String>,
     val installed: Boolean,
     val isDownloading: Boolean = false,
+    val hasPartialDownload: Boolean = false,
 )
 
 data class LiveTransState(

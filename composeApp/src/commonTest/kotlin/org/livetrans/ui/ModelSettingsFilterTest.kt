@@ -108,4 +108,20 @@ class ModelSettingsFilterTest {
             settingsLanguageEntries(models, showAllModels = true).map(ModelLanguageEntry::languageTag),
         )
     }
+
+    @Test
+    fun interruptedModelDownloadsOfferResumeAction() {
+        assertEquals("Download", downloadActionLabel(hasPartialDownload = false))
+        assertEquals("Resume", downloadActionLabel(hasPartialDownload = true))
+
+        val interruptedModel = ModelOption(
+            id = "en",
+            name = "English",
+            languages = listOf("English"),
+            languageTags = listOf("en"),
+            installed = false,
+            hasPartialDownload = true,
+        )
+        assertEquals(true, modelLanguageEntries(listOf(interruptedModel)).single().hasPartialDownload)
+    }
 }

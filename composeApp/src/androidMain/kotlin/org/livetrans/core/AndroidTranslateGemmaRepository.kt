@@ -35,57 +35,168 @@ class AndroidTranslateGemmaRepository(context: Context) {
 
     fun isInstalled(): Boolean = modelFile.isFile && modelFile.length() == MODEL_SIZE_BYTES
 
+    fun partialProgress(): Float? {
+        val partialLength = File(directory, "${modelFile.name}.part").length()
+        return partialLength.takeIf { it > 0 && !isInstalled() }
+            ?.div(MODEL_SIZE_BYTES.toFloat())
+            ?.coerceIn(0f, 1f)
+    }
+
     suspend fun download(onProgress: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
         if (isInstalled()) return@withContext
         val temporary = File(directory, "${modelFile.name}.part")
-        val digest = try {
-            MessageDigest.getInstance("SHA-256")
-        } catch (failure: NoSuchAlgorithmException) {
-            throw IllegalStateException("SHA-256 is unavailable", failure)
+        if (prepareCompletePartial(temporary)) return@withContext
+
+        val digest = newSha256()
+        var downloaded = temporary.length()
+        if (downloaded > 0) updateDigest(temporary, digest)
+        onProgress(downloaded, MODEL_SIZE_BYTES)
+        downloaded = downloadResumable(temporary, digest, downloaded, onProgress)
+        check(temporary.length() == MODEL_SIZE_BYTES) { "Downloaded translation model has an unexpected size" }
+        val verified = digest.toHexString() == MODEL_SHA256
+        if (!verified) temporary.delete()
+        check(verified) { "Downloaded translation model failed SHA-256 verification" }
+        installPartial(temporary)
+    }
+
+    private suspend fun prepareCompletePartial(temporary: File): Boolean {
+        if (temporary.length() > MODEL_SIZE_BYTES) temporary.delete()
+        val completePartial = if (temporary.length() == MODEL_SIZE_BYTES) {
+            val digest = newSha256()
+            updateDigest(temporary, digest)
+            digest.toHexString() == MODEL_SHA256
+        } else {
+            false
         }
-        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_TIMEOUT_MILLIS
-            readTimeout = READ_TIMEOUT_MILLIS
-            requestMethod = "GET"
-            instanceFollowRedirects = true
+        if (completePartial) {
+            installPartial(temporary)
+            return true
         }
-        try {
-            check(connection.responseCode == HttpURLConnection.HTTP_OK) {
-                "Translation model download failed: HTTP ${connection.responseCode}"
+        if (temporary.length() == MODEL_SIZE_BYTES) temporary.delete()
+        return false
+    }
+
+    private suspend fun downloadResumable(
+        temporary: File,
+        digest: MessageDigest,
+        startingOffset: Long,
+        onProgress: (Long, Long) -> Unit,
+    ): Long {
+        var downloaded = startingOffset
+        var complete = false
+        while (!complete) {
+            val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = CONNECT_TIMEOUT_MILLIS
+                readTimeout = READ_TIMEOUT_MILLIS
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                if (downloaded > 0) setRequestProperty("Range", "bytes=$downloaded-")
             }
-            connection.inputStream.use { input ->
-                FileOutputStream(temporary).buffered().use { output ->
-                    val buffer = ByteArray(BUFFER_SIZE_BYTES)
-                    var downloaded = 0L
-                    var lastReportedBytes = 0L
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        digest.update(buffer, 0, count)
-                        downloaded += count
-                        if (
-                            downloaded - lastReportedBytes >= PROGRESS_INTERVAL_BYTES ||
-                            downloaded == MODEL_SIZE_BYTES
-                        ) {
-                            onProgress(downloaded, MODEL_SIZE_BYTES)
-                            lastReportedBytes = downloaded
-                        }
-                    }
-                }
-            }
-            check(temporary.length() == MODEL_SIZE_BYTES) { "Downloaded translation model has an unexpected size" }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and BYTE_MASK) }
-            check(actualHash == MODEL_SHA256) { "Downloaded translation model failed SHA-256 verification" }
             try {
-                Files.move(temporary.toPath(), modelFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary.toPath(), modelFile.toPath(), REPLACE_EXISTING)
+                val action = downloadResumeAction(
+                    downloaded,
+                    connection.responseCode,
+                    connection.getHeaderField("Content-Range"),
+                )
+                val offset = responseOffset(action, temporary, digest, downloaded)
+                if (offset == null) {
+                    downloaded = 0
+                } else {
+                    downloaded = writeDownloadResponse(connection, temporary, digest, offset, onProgress)
+                    complete = true
+                }
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
-            temporary.delete()
+        }
+        return downloaded
+    }
+
+    private fun responseOffset(
+        action: DownloadResume,
+        temporary: File,
+        digest: MessageDigest,
+        downloaded: Long,
+    ): Long? =
+        when (action) {
+            DownloadResume.APPEND -> downloaded
+            DownloadResume.RESTART -> 0L.also { digest.reset() }
+            DownloadResume.RETRY_FROM_ZERO -> {
+                temporary.delete()
+                digest.reset()
+                null
+            }
+            DownloadResume.REJECT -> error("Translation model download response cannot be resumed")
+        }
+
+    private suspend fun updateDigest(file: File, digest: MessageDigest) {
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE_BYTES)
+            while (true) {
+                coroutineContext.ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) return
+                digest.update(buffer, 0, count)
+            }
+        }
+    }
+
+    private fun MessageDigest.toHexString(): String =
+        digest().joinToString("") { "%02x".format(it.toInt() and BYTE_MASK) }
+
+    private fun installPartial(temporary: File) {
+        try {
+            Files.move(temporary.toPath(), modelFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temporary.toPath(), modelFile.toPath(), REPLACE_EXISTING)
+        }
+    }
+}
+private fun newSha256(): MessageDigest =
+    try {
+        MessageDigest.getInstance("SHA-256")
+    } catch (failure: NoSuchAlgorithmException) {
+        throw IllegalStateException("SHA-256 is unavailable", failure)
+    }
+
+private suspend fun writeDownloadResponse(
+    connection: HttpURLConnection,
+    temporary: File,
+    digest: MessageDigest,
+    offset: Long,
+    onProgress: (Long, Long) -> Unit,
+): Long {
+    val append = offset > 0
+    connection.inputStream.use { input ->
+        FileOutputStream(temporary, append).buffered().use { output ->
+            return copyDownloadedBytes(input, output, digest, offset, onProgress)
+        }
+    }
+}
+
+private suspend fun copyDownloadedBytes(
+    input: java.io.InputStream,
+    output: java.io.OutputStream,
+    digest: MessageDigest,
+    startingOffset: Long,
+    onProgress: (Long, Long) -> Unit,
+): Long {
+    val buffer = ByteArray(BUFFER_SIZE_BYTES)
+    var downloaded = startingOffset
+    var lastReportedBytes = startingOffset
+    while (true) {
+        coroutineContext.ensureActive()
+        val count = input.read(buffer)
+        if (count < 0) return downloaded
+        output.write(buffer, 0, count)
+        digest.update(buffer, 0, count)
+        downloaded += count
+        if (
+            downloaded - lastReportedBytes >= PROGRESS_INTERVAL_BYTES ||
+            downloaded == MODEL_SIZE_BYTES
+        ) {
+            onProgress(downloaded, MODEL_SIZE_BYTES)
+            lastReportedBytes = downloaded
         }
     }
 }

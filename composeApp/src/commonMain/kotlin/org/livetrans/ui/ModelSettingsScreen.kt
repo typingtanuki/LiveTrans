@@ -43,6 +43,7 @@ data class ModelLanguageEntry(
     val searchName: String,
     val installed: Boolean,
     val isDownloading: Boolean,
+    val hasPartialDownload: Boolean,
 )
 
 fun modelLanguageEntries(models: List<ModelOption>): List<ModelLanguageEntry> =
@@ -57,6 +58,7 @@ fun modelLanguageEntries(models: List<ModelOption>): List<ModelLanguageEntry> =
                 searchName = language.substringBefore(" (also "),
                 installed = model.installed,
                 isDownloading = model.isDownloading,
+                hasPartialDownload = model.hasPartialDownload,
             )
         }
     }.sortedWith(compareBy<ModelLanguageEntry> { it.language.lowercase() }.thenBy { it.modelId })
@@ -98,7 +100,13 @@ fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
         val availableLanguages = settingsLanguageEntries(state.models, showAllModels)
         val visibleLanguages = filterLanguageEntries(availableLanguages, state.languageFilter)
         OutlinedButton(onClick = { showAllModels = !showAllModels }) {
-            Text(if (showAllModels) "Show installed only" else "Add more language models")
+            Text(
+                when {
+                    showAllModels -> "Show installed only"
+                    state.models.any(ModelOption::hasPartialDownload) -> "Resume or add language models"
+                    else -> "Add more language models"
+                },
+            )
         }
         if (visibleLanguages.isEmpty()) {
             Text(
@@ -197,7 +205,11 @@ private fun TranslationModelStatus(state: LiveTransState, actions: LiveTransActi
         }
         else -> {
             Button(onClick = { actions.dispatch(LiveTransCommand.DownloadTranslationModel) }) {
-                Text("Download TranslateGemma 4B (~2 GB)")
+                val progress = state.translationModelDownloadProgress
+                Text(
+                    "${downloadActionLabel(progress != null)} TranslateGemma 4B (~2 GB)" +
+                        (progress?.let { " (${(it * PROGRESS_PERCENT_MULTIPLIER).toInt()}%)" } ?: ""),
+                )
             }
         }
     }
@@ -218,9 +230,15 @@ private fun ModelRow(entry: ModelLanguageEntry, actions: LiveTransActions) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(entry.language, style = MaterialTheme.typography.bodyMedium)
-            Text(if (entry.installed) "Available offline" else "Download for offline use")
+            Text(
+                when {
+                    entry.installed && !entry.hasPartialDownload -> "Available offline"
+                    entry.hasPartialDownload -> "Interrupted download can be resumed"
+                    else -> "Download for offline use"
+                },
+            )
         }
-        if (entry.installed) {
+        if (entry.installed && !entry.hasPartialDownload) {
             OutlinedButton(onClick = { actions.removeModel(entry.modelId) }) { Text("Remove") }
         } else {
             Button(
@@ -234,7 +252,7 @@ private fun ModelRow(entry: ModelLanguageEntry, actions: LiveTransActions) {
                         strokeWidth = SPINNER_STROKE_DP.dp,
                     )
                 } else {
-                    Text("Download")
+                    Text(downloadActionLabel(entry.hasPartialDownload))
                 }
             }
         }

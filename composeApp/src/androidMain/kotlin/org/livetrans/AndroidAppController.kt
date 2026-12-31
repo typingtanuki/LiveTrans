@@ -69,6 +69,7 @@ class AndroidAppController(context: Context) {
                 .getString(TRANSLATION_TARGET_KEY, null)
                 ?.takeIf { target -> TRANSLATION_TARGET_LANGUAGES.any { it.tag == target } },
             translationModelInstalled = translationRepository.isInstalled(),
+            translationModelDownloadProgress = translationRepository.partialProgress(),
         ),
     )
     val state: StateFlow<LiveTransState> = mutableState.asStateFlow()
@@ -112,7 +113,15 @@ class AndroidAppController(context: Context) {
             } finally {
                 mutableState.value = mutableState.value.copy(
                     models = mutableState.value.models.map { option ->
-                        if (option.id == id) option.copy(isDownloading = false) else option
+                        if (option.id == id) {
+                            option.copy(
+                                installed = repository.isInstalled(model),
+                                isDownloading = false,
+                                hasPartialDownload = repository.hasPartialDownload(model),
+                            )
+                        } else {
+                            option
+                        }
                     },
                 )
             }
@@ -315,6 +324,7 @@ class AndroidAppController(context: Context) {
                     model.languageTags,
                     model.id in installedIds,
                     currentState.models.firstOrNull { it.id == model.id }?.isDownloading == true,
+                    repository.hasPartialDownload(model),
                 )
             },
             status = if (currentState.status == NO_MODELS_STATUS && installedIds.isNotEmpty()) {

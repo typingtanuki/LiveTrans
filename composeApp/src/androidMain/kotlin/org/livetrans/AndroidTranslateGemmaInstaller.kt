@@ -54,7 +54,8 @@ internal class AndroidTranslateGemmaInstaller(
                 state.update {
                     it.copy(
                         translationModelDownloading = false,
-                        translationModelDownloadProgress = null,
+                        translationModelDownloadProgress =
+                            if (repository.isInstalled()) null else repository.partialProgress(),
                     )
                 }
             }
