@@ -75,6 +75,7 @@ fun filterLanguageEntries(
 
 @Composable
 fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
+    var showAllModels by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -94,12 +95,19 @@ fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
             label = { Text("Filter languages") },
             singleLine = true,
         )
-        val visibleLanguages = filterLanguageEntries(
-            modelLanguageEntries(state.models),
-            state.languageFilter,
-        )
+        val availableLanguages = settingsLanguageEntries(state.models, showAllModels)
+        val visibleLanguages = filterLanguageEntries(availableLanguages, state.languageFilter)
+        OutlinedButton(onClick = { showAllModels = !showAllModels }) {
+            Text(if (showAllModels) "Show installed only" else "Add more language models")
+        }
         if (visibleLanguages.isEmpty()) {
-            Text("No languages match this filter.")
+            Text(
+                if (showAllModels || state.languageFilter.isNotBlank()) {
+                    "No languages match this filter."
+                } else {
+                    "No models installed yet. Add a language model to begin."
+                },
+            )
         } else {
             ModelList(visibleLanguages, actions)
         }

@@ -79,4 +79,33 @@ class ModelSettingsFilterTest {
 
         assertEquals(listOf("en", "es"), options.map(ModelLanguageEntry::languageTag))
     }
+
+    @Test
+    fun settingsShowsInstalledLanguagesUntilExpanded() {
+        val models = listOf(
+            ModelOption(
+                id = "en-es",
+                name = "English, Spanish",
+                languages = listOf("English (also Spanish)", "Spanish (also English)"),
+                languageTags = listOf("en", "es"),
+                installed = false,
+            ),
+            ModelOption(
+                id = "fr-de",
+                name = "French, German",
+                languages = listOf("French (also German)", "German (also French)"),
+                languageTags = listOf("fr", "de"),
+                installed = true,
+            ),
+        )
+
+        assertEquals(
+            listOf("fr", "de"),
+            settingsLanguageEntries(models, showAllModels = false).map(ModelLanguageEntry::languageTag),
+        )
+        assertEquals(
+            listOf("en", "fr", "de", "es"),
+            settingsLanguageEntries(models, showAllModels = true).map(ModelLanguageEntry::languageTag),
+        )
+    }
 }

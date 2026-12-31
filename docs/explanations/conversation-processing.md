@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 10
+revision: 11
 trailingNewlines: 0
-description: "Explains local ASR, transcript correction, optional on-device TranslateGemma translation, model storage, and privacy boundaries."
+description: "Explains local ASR, installed-only settings with expandable catalog, transcript correction, optional on-device TranslateGemma translation, and privacy boundaries."
 quadrant: explanation
 ---
 
@@ -16,7 +16,7 @@ quadrant: explanation
 
 Android captures mono PCM16 at 16 kHz and converts one-second windows to float audio. Silero VAD filters windows without speech. The Android engine uses the pinned tinyasr/tinylid native library through JNI; speech recognition itself has no network dependency. ASR model downloads use HTTPS from the pinned upstream revision and are stored under the application private `filesDir/speech-models` directory.
 
-Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings has a language text filter and displays one alphabetically sorted entry per supported language. Each entry shows its package alternatives as `A (also B, C)` and has its own download button targeting the package that supports that language. In-flight package downloads replace each corresponding button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
+Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings initially shows installed per-language entries and an “Add more language models” button that expands the full catalog; the language filter searches the currently visible list. Each entry shows its package alternatives as `A (also B, C)` and has its own download button targeting the package that supports that language. In-flight package downloads replace each corresponding button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
 
 The installed model catalog supplies language candidates to tinylid. At the start of a speaker-language run, the detector selects one installed language, then tinyasr transcribes subsequent speech windows for that language. Only one ASR model remains resident at a time. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language, that window is skipped.
 
@@ -42,4 +42,4 @@ Non-empty original segments and optional translations are stored in the app-priv
 
 The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). TranslateGemma model weights are governed by Google's Gemma Terms of Use; the Android conversion scripts are Apache-2.0. Verify those notices whenever changing a pinned revision or artifact.
 
-Shared tests cover language selection, empty transcript handling, store append behavior, the exact five-second reset edge, model-language labels, alphabetized language entry/filter behavior, translation language matching and prompt formatting, and recent-audio expiration.
+Shared tests cover language selection, empty transcript handling, store append behavior, the exact five-second reset edge, model-language labels, installed-only settings visibility, alphabetical language entry/filter behavior, translation language matching and prompt formatting, and recent-audio expiration.
