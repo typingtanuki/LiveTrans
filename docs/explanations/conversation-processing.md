@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 12
+revision: 13
 trailingNewlines: 0
-description: "Explains local ASR, resumable model downloads, installed-only settings with expandable catalog, transcript correction, optional on-device TranslateGemma translation, and privacy boundaries."
+description: "Explains local ASR, resumable model downloads, installed-only settings, transcript correction, and optional on-device TranslateGemma translation."
 quadrant: explanation
 ---
 
@@ -30,7 +30,7 @@ For successful transcript segments, the matching audio window is quantized to mo
 
 Settings persists an optional target language in app-private preferences. The target menu is limited to language codes supported by the app's TranslateGemma configuration. A segment is translated only when source and target differ and the source code is supported. Unsupported source languages and same-language segments keep their original text without a translation.
 
-TranslateGemma is opt-in: after choosing a target, the user explicitly downloads a pinned, approximately 2 GB INT4 `.litertlm` conversion. The artifact comes from `barakplasma/translategemma-4b-it-android-task-quantized` at revision `a45b06a66177e5cbc6d95babe2f89c1df75c0219`; installation verifies the expected 2,011,201,536-byte size and SHA-256 `94d2edceddeefe94aeb81fa3446f0b392c91e62f187392e049d4f74b2bb2315b` before an atomic move into app-private storage. Interrupted partial files are retained across process exits and resumed with HTTP byte ranges when the server supports them; a server that ignores ranges causes a clean full restart. The UI shows a Resume action and current partial percentage. The Android app uses LiteRT-LM with its CPU backend; transcript text is passed only to the local runtime, never to a network service.
+TranslateGemma is opt-in: after choosing a target, the user explicitly downloads a pinned, approximately 2 GB INT4 `.litertlm` conversion. The artifact comes from `barakplasma/translategemma-4b-it-android-task-quantized` at revision `a45b06a66177e5cbc6d95babe2f89c1df75c0219`; installation verifies the expected 2,011,201,536-byte size and SHA-256 `94d2edceddeefe94aeb81fa3446f0b392c91e62f187392e049d4f74b2bb2315b` before an atomic move into app-private storage. Interrupted partial files are retained across process exits and resumed with HTTP byte ranges when the server supports them; a server that ignores ranges causes a clean full restart. The UI shows a Resume action and current partial percentage. The Android runtime uses LiteRT-LM 0.16.1 with its CPU backend and Kotlin 2.2.21; model loading still requires an on-device inference smoke test. Transcript text is passed only to the local runtime, never to a network service.
 
 The downloaded file is a third-party Android conversion of Google's TranslateGemma 4B model. Its weights are subject to Google's Gemma Terms of Use; the conversion scripts are Apache-2.0. The model card reports about 6 GB free RAM and 2 GB storage for INT4, so running it alongside ASR can exceed a device's available memory. Translation runs serially off the capture path. Original text is saved and displayed immediately; once translation succeeds, the translation and target tag are saved in SQLite and shown beneath the original. Copy/share actions include both texts. Changing the target affects new translation requests; existing translations retain their recorded target tag.
 

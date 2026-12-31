@@ -20,14 +20,14 @@ class AndroidTranslateGemmaEngine(private val modelFile: File) : AutoCloseable {
             mutex.withLock {
                 check(modelFile.isFile) { "TranslateGemma model is not installed" }
                 val runtime = engine ?: Engine(
-                    EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU),
+                    EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU()),
                 ).also {
                     it.initialize()
                     engine = it
                 }
                 runtime.createConversation().use { conversation ->
                     conversation.sendMessage(
-                        Message.of(translateGemmaPrompt(sourceLanguageTag, targetLanguageTag, text)),
+                        Message.user(translateGemmaPrompt(sourceLanguageTag, targetLanguageTag, text)),
                     ).toString().trim()
                 }
             }

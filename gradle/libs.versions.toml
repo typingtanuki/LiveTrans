@@ -1,17 +1,19 @@
 [versions]
-agp = "8.10.1"
-kotlin = "2.1.20"
-compose = "1.8.2"
+agp = "8.11.1"
+kotlin = "2.2.21"
+compose = "1.9.2"
+composeMaterial3 = "1.9.0"
+composePlugin = "1.9.2"
 detekt = "1.23.8"
 coroutines = "1.10.2"
 activityCompose = "1.13.1"
-# Newer LiteRT-LM artifacts require Kotlin metadata newer than the app's Kotlin 2.1 compiler.
-litertlm = "0.8.0"
+# 0.16.1 is the newest LiteRT-LM release compatible with Kotlin 2.2.21.
+litertlm = "0.16.1"
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
-composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composePlugin" }
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 
@@ -20,7 +22,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
-compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMaterial3" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
