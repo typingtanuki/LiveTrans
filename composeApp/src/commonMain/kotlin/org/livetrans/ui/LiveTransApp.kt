@@ -19,6 +19,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -108,10 +109,15 @@ data class LiveTransActions(
 @Composable
 fun LiveTransApp(state: LiveTransState, actions: LiveTransActions) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkBlueScheme else LightBlueScheme) {
-        if (state.showSettings) {
-            SettingsScreen(state, actions)
-        } else {
-            MainScreen(state, actions)
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            if (state.showSettings) {
+                SettingsScreen(state, actions)
+            } else {
+                MainScreen(state, actions)
+            }
         }
     }
 }
