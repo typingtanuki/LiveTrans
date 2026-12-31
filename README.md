@@ -7,7 +7,7 @@ Android-first Kotlin Multiplatform app for local, multilingual conversation tran
 - Android microphone capture as mono 16 kHz audio, with Silero VAD filtering.
 - Alphabetically sorted per-language model entries and filtering in Settings; each language entry downloads its supporting package, and only one ASR model stays loaded at a time.
 - Blue light/dark themes follow the system setting.
-- Local SQLite transcript history with language-switch countdown, forced redetection, and Android copy/share actions.
+- Local SQLite transcript history with language-switch countdown, forced redetection, Android copy/share, and two-minute in-memory audio for re-transcribing recent segments.
 - No audio or transcript upload. Internet access is used only for model downloads.
 
 ## Model notices

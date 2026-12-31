@@ -10,12 +10,14 @@ class ModelSettingsFilterTest {
             id = "en-es",
             name = "English, Spanish",
             languages = listOf("English (also Spanish)", "Spanish (also English)"),
+            languageTags = listOf("en", "es"),
             installed = false,
         )
         val frenchPackage = ModelOption(
             id = "fr-de",
             name = "French, German",
             languages = listOf("French (also German)", "German (also French)"),
+            languageTags = listOf("fr", "de"),
             installed = true,
         )
 
@@ -31,6 +33,7 @@ class ModelSettingsFilterTest {
             entries.map(ModelLanguageEntry::language),
         )
         assertEquals(listOf("en-es", "fr-de", "fr-de", "en-es"), entries.map(ModelLanguageEntry::modelId))
+        assertEquals(listOf("en", "fr", "de", "es"), entries.map(ModelLanguageEntry::languageTag))
         assertEquals(listOf(false, true, true, false), entries.map(ModelLanguageEntry::installed))
     }
 
@@ -42,6 +45,7 @@ class ModelSettingsFilterTest {
                     id = "en-es",
                     name = "English, Spanish",
                     languages = listOf("English (also Spanish)", "Spanish (also English)"),
+                    languageTags = listOf("en", "es"),
                     installed = false,
                 ),
             ),
@@ -50,5 +54,29 @@ class ModelSettingsFilterTest {
         assertEquals(listOf("Spanish (also English)"), filterLanguageEntries(entries, "sPaNiSh").map { it.language })
         assertEquals(entries, filterLanguageEntries(entries, " "))
         assertEquals(emptyList(), filterLanguageEntries(entries, "Arabic"))
+    }
+
+    @Test
+    fun correctionOptionsIncludeOnlyInstalledLanguageTags() {
+        val options = correctionLanguageOptions(
+            listOf(
+                ModelOption(
+                    id = "en-es",
+                    name = "English, Spanish",
+                    languages = listOf("English (also Spanish)", "Spanish (also English)"),
+                    languageTags = listOf("en", "es"),
+                    installed = true,
+                ),
+                ModelOption(
+                    id = "en-fa",
+                    name = "English, Persian",
+                    languages = listOf("English (also Persian)", "Persian (also English)"),
+                    languageTags = listOf("en", "fa"),
+                    installed = false,
+                ),
+            ),
+        )
+
+        assertEquals(listOf("en", "es"), options.map(ModelLanguageEntry::languageTag))
     }
 }

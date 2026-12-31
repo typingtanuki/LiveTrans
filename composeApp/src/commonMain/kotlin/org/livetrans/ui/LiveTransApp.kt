@@ -1,21 +1,30 @@
 package org.livetrans.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +44,8 @@ private const val DARK_PRIMARY = 0xFF90CAF9
 private const val DARK_SECONDARY = 0xFF64B5F6
 private const val DARK_TERTIARY = 0xFF42A5F5
 private const val MILLIS_PER_SECOND = 1_000L
+private const val CORRECTION_SPINNER_SIZE_DP = 20
+private const val CORRECTION_SPINNER_STROKE_DP = 2
 
 private val LightBlueScheme = lightColorScheme(
     primary = Color(BLUE_700),
@@ -57,6 +68,7 @@ data class ModelOption(
     val id: String,
     val name: String,
     val languages: List<String>,
+    val languageTags: List<String>,
     val installed: Boolean,
     val isDownloading: Boolean = false,
 )
@@ -70,6 +82,8 @@ data class LiveTransState(
     val languageFilter: String = "",
     val activeLanguageTag: String? = null,
     val languageSwitchRemainingMillis: Long? = null,
+    val recentAudioRemainingMillis: Map<String, Long> = emptyMap(),
+    val correctingSegmentIds: Set<String> = emptySet(),
 )
 
 sealed interface LiveTransCommand {
@@ -78,6 +92,7 @@ sealed interface LiveTransCommand {
     data object ForceRedetection : LiveTransCommand
     data object ClearHistory : LiveTransCommand
     data class FilterLanguages(val query: String) : LiveTransCommand
+    data class CorrectTranscript(val segmentId: String, val languageTag: String) : LiveTransCommand
 }
 
 data class LiveTransActions(
@@ -112,7 +127,7 @@ private fun MainScreen(state: LiveTransState, actions: LiveTransActions) {
         if (state.isRecording) LanguageSessionPanel(state, actions)
         Text(state.status, style = MaterialTheme.typography.bodyMedium)
         if (state.models.none(ModelOption::installed)) NoModelsNotice(actions)
-        TranscriptList(state.transcripts, actions)
+        TranscriptList(state, actions)
     }
 }
 
@@ -180,29 +195,102 @@ private fun NoModelsNotice(actions: LiveTransActions) {
 }
 
 @Composable
-private fun ColumnScope.TranscriptList(segments: List<TranscriptSegment>, actions: LiveTransActions) {
+private fun ColumnScope.TranscriptList(state: LiveTransState, actions: LiveTransActions) {
     Text("Transcript", style = MaterialTheme.typography.titleMedium)
-    if (segments.isEmpty()) {
+    if (state.transcripts.isEmpty()) {
         Text("No transcript segments yet.")
         return
     }
+    val languageChoices = remember(state.models) { correctionLanguageOptions(state.models) }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(segments, key = TranscriptSegment::id) { segment -> TranscriptCard(segment, actions) }
+        items(state.transcripts, key = TranscriptSegment::id) { segment ->
+            TranscriptCard(
+                segment = segment,
+                retainedMillis = state.recentAudioRemainingMillis[segment.id],
+                isCorrecting = segment.id in state.correctingSegmentIds,
+                languageChoices = languageChoices,
+                actions = actions,
+            )
+        }
     }
 }
 
 @Composable
-private fun TranscriptCard(segment: TranscriptSegment, actions: LiveTransActions) {
+private fun TranscriptCard(
+    segment: TranscriptSegment,
+    retainedMillis: Long?,
+    isCorrecting: Boolean,
+    languageChoices: List<ModelLanguageEntry>,
+    actions: LiveTransActions,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(segment.languageTag, style = MaterialTheme.typography.labelMedium)
             Text(segment.text)
+            if (retainedMillis != null) {
+                TranscriptCorrectionControls(
+                    segment = segment,
+                    remainingMillis = retainedMillis,
+                    isCorrecting = isCorrecting,
+                    languageChoices = languageChoices,
+                    actions = actions,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { actions.copyText(segment.text) }) { Text("Copy") }
                 OutlinedButton(onClick = { actions.shareText(segment.text) }) { Text("Share") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranscriptCorrectionControls(
+    segment: TranscriptSegment,
+    remainingMillis: Long,
+    isCorrecting: Boolean,
+    languageChoices: List<ModelLanguageEntry>,
+    actions: LiveTransActions,
+) {
+    var menuExpanded by remember(segment.id) { mutableStateOf(false) }
+    val remainingSeconds = remainingMillis / MILLIS_PER_SECOND +
+        if (remainingMillis % MILLIS_PER_SECOND == 0L) 0 else 1
+    val otherLanguages = languageChoices.filter { it.languageTag != segment.languageTag }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Audio retained for ${remainingSeconds}s", style = MaterialTheme.typography.bodySmall)
+        if (otherLanguages.isNotEmpty()) {
+            Box {
+                OutlinedButton(
+                    onClick = { menuExpanded = true },
+                    enabled = !isCorrecting,
+                ) {
+                    if (isCorrecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(CORRECTION_SPINNER_SIZE_DP.dp),
+                            strokeWidth = CORRECTION_SPINNER_STROKE_DP.dp,
+                        )
+                    } else {
+                        Text("Change language")
+                    }
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    otherLanguages.forEach { choice ->
+                        DropdownMenuItem(
+                            text = { Text(choice.language) },
+                            onClick = {
+                                menuExpanded = false
+                                actions.dispatch(LiveTransCommand.CorrectTranscript(segment.id, choice.languageTag))
+                            },
+                        )
+                    }
+                }
             }
         }
     }

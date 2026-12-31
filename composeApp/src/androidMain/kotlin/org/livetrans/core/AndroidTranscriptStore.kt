@@ -40,6 +40,17 @@ class AndroidTranscriptStore(context: Context) :
         Unit
     }
 
+    suspend fun update(segment: TranscriptSegment): Boolean = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put("id", segment.id)
+            put("language_tag", segment.languageTag)
+            put("text", segment.text)
+            put("started_at", segment.startedAtMillis)
+            put("ended_at", segment.endedAtMillis)
+        }
+        writableDatabase.update("transcript_segments", values, "id = ?", arrayOf(segment.id)) > 0
+    }
+
     suspend fun loadAll(): List<TranscriptSegment> = withContext(Dispatchers.IO) {
         readableDatabase.query(
             "transcript_segments",

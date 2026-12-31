@@ -27,6 +27,7 @@ data class ModelLanguageEntry(
     val id: String,
     val modelId: String,
     val language: String,
+    val languageTag: String,
     val searchName: String,
     val installed: Boolean,
     val isDownloading: Boolean,
@@ -34,17 +35,23 @@ data class ModelLanguageEntry(
 
 fun modelLanguageEntries(models: List<ModelOption>): List<ModelLanguageEntry> =
     models.flatMap { model ->
+        require(model.languages.size == model.languageTags.size)
         model.languages.mapIndexed { index, language ->
             ModelLanguageEntry(
                 id = "${model.id}:$index",
                 modelId = model.id,
                 language = language,
+                languageTag = model.languageTags[index],
                 searchName = language.substringBefore(" (also "),
                 installed = model.installed,
                 isDownloading = model.isDownloading,
             )
         }
     }.sortedWith(compareBy<ModelLanguageEntry> { it.language.lowercase() }.thenBy { it.modelId })
+
+fun correctionLanguageOptions(models: List<ModelOption>): List<ModelLanguageEntry> =
+    modelLanguageEntries(models.filter(ModelOption::installed))
+        .distinctBy(ModelLanguageEntry::languageTag)
 
 fun filterLanguageEntries(
     entries: List<ModelLanguageEntry>,

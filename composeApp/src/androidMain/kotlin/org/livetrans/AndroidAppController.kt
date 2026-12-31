@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.livetrans.core.AndroidModelRepository
@@ -22,6 +23,7 @@ import org.livetrans.core.AndroidTinyAsrEngine
 import org.livetrans.core.AndroidTranscriptStore
 import org.livetrans.core.ConversationProcessor
 import org.livetrans.core.MicrophoneCapture
+import org.livetrans.core.RecentAudioBuffer
 import org.livetrans.core.ASR_MODEL_CATALOG
 import org.livetrans.core.TranscriptSegment
 import org.livetrans.ui.LiveTransCommand
@@ -29,6 +31,7 @@ import org.livetrans.ui.LiveTransState
 import org.livetrans.ui.ModelOption
 
 private const val SESSION_STATUS_REFRESH_MILLIS = 250L
+private const val AUDIO_EXPIRY_REFRESH_MILLIS = 1_000L
 private const val NO_MODELS_STATUS = "Download one or more language packages to begin."
 
 class AndroidAppController(context: Context) {
@@ -38,14 +41,17 @@ class AndroidAppController(context: Context) {
     private val store = AndroidTranscriptStore(appContext)
     private val engine = AndroidTinyAsrEngine(repository)
     private val microphone = MicrophoneCapture(appContext)
+    private val recentAudio = RecentAudioBuffer(SystemClock::elapsedRealtime)
+    private val transcriptCorrection = AndroidTranscriptCorrection(engine, store, recentAudio)
     private var captureJob: Job? = null
     private var countdownJob: Job? = null
+    private var audioExpiryJob: Job? = null
     private var processor: ConversationProcessor? = null
 
     private val mutableState = MutableStateFlow(
         LiveTransState(
             models = ASR_MODEL_CATALOG.map {
-                ModelOption(it.id, it.displayName, it.languageChoices, installed = false)
+                ModelOption(it.id, it.displayName, it.languageChoices, it.languageTags, installed = false)
             },
             transcripts = emptyList(),
             isRecording = false,
@@ -166,16 +172,23 @@ class AndroidAppController(context: Context) {
                 mutableState.value = mutableState.value.copy(languageFilter = command.query)
             }
             LiveTransCommand.ClearHistory -> scope.launch {
+                recentAudio.clear()
                 store.deleteAll()
-                mutableState.value = mutableState.value.copy(
-                    transcripts = emptyList(),
-                    status = "Transcript history cleared.",
-                )
+                mutableState.update {
+                    it.copy(
+                        transcripts = emptyList(),
+                        recentAudioRemainingMillis = emptyMap(),
+                        status = "Transcript history cleared.",
+                    )
+                }
             }
             LiveTransCommand.ForceRedetection -> scope.launch {
                 processor?.forceRedetection()
                 updateSessionStatus()
                 mutableState.value = mutableState.value.copy(status = "Will detect language on the next speech.")
+            }
+            is LiveTransCommand.CorrectTranscript -> scope.launch {
+                transcriptCorrection.correct(command.segmentId, command.languageTag, mutableState)
             }
         }
     }
@@ -186,6 +199,7 @@ class AndroidAppController(context: Context) {
             engine.close()
             store.close()
         }
+        recentAudio.clear()
         scope.cancel()
     }
 
@@ -194,9 +208,26 @@ class AndroidAppController(context: Context) {
             microphone.capture { audio ->
                 if (engine.hasSpeech(audio)) {
                     activeProcessor.processSpeech(audio)?.let { segment ->
-                        mutableState.value = mutableState.value.copy(
-                            transcripts = listOf(segment) + mutableState.value.transcripts,
-                        )
+                        recentAudio.retain(segment.id, audio)
+                        scope.launch {
+                            mutableState.update { state ->
+                                state.copy(
+                                    transcripts = listOf(segment) + state.transcripts,
+                                    recentAudioRemainingMillis = recentAudio.remainingMillisBySegment(),
+                                )
+                            }
+                            if (audioExpiryJob?.isActive != true) {
+                                audioExpiryJob = scope.launch {
+                                    while (isActive) {
+                                        val remaining = recentAudio.remainingMillisBySegment()
+                                        mutableState.update { it.copy(recentAudioRemainingMillis = remaining) }
+                                        if (remaining.isEmpty()) break
+                                        delay(AUDIO_EXPIRY_REFRESH_MILLIS)
+                                    }
+                                    audioExpiryJob = null
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -238,6 +269,7 @@ class AndroidAppController(context: Context) {
                     model.id,
                     model.displayName,
                     model.languageChoices,
+                    model.languageTags,
                     model.id in installedIds,
                     currentState.models.firstOrNull { it.id == model.id }?.isDownloading == true,
                 )
