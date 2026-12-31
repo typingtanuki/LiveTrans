@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "livetrans",
+  "project_id": "bb71d2c5-9d49-40af-96bb-893ad5dc0414"
+}
