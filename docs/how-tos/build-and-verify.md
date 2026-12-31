@@ -2,9 +2,9 @@
 
 id: "build-and-verify"
 title: "Build and verify the Android app"
-revision: 8
+revision: 9
 trailingNewlines: 0
-description: "Documents local and CI checks, current Android and LiteRT-LM compatibility pins, lint baselines, and device-test limits."
+description: "Documents local and CI checks, pinned translation model compatibility, lint baseline, and device-test limits."
 quadrant: how_to
 ---
 
@@ -27,7 +27,7 @@ cargo test --manifest-path native/tinyasr-jni/Cargo.toml --locked
 
 Android unit tests cover the shared pause-boundary processor, model-catalog invariants, translation language/prompt/export behavior, and other deterministic common logic. The app pins Kotlin 2.2.21 and LiteRT-LM 0.16.1; the SDK's Kotlin metadata requires Kotlin 2.2 and AGP 8.11.1 for lint analysis. The Gradle lint baseline records explicit dependency-version advisories for the pinned LiteRT-LM, Kotlin, Compose/Material3, and coroutines versions; review these pins together before updating the stack. Detekt uses all configured rules with zero tolerated findings. `assembleDebug` invokes Cargo through Gradle to package the Rust tinyasr/tinylid JNI library for arm64-v8a and x86_64. Native tests, clippy, Android lint, detekt, and APK packaging are required GitHub Actions gates; missing toolchains or failed checks are visible failures.
 
-These checks do not exercise a physical microphone or decode a real utterance with downloaded weights. They also do not validate loading the TranslateGemma artifact; perform that smoke test on a connected Android device.
+These checks do not exercise a physical microphone or decode a real utterance with downloaded weights. They also do not validate loading the Hy-MT2 artifact or its GPU backend; perform that smoke test on a connected Android device.
 
 ## Metafac status
 

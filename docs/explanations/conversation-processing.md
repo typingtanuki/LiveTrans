@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 13
+revision: 14
 trailingNewlines: 0
-description: "Explains local ASR, resumable model downloads, installed-only settings, transcript correction, and optional on-device TranslateGemma translation."
+description: "Explains local ASR, resumable downloads, transcript correction, and on-device Hy-MT2 translation."
 quadrant: explanation
 ---
 
@@ -28,11 +28,13 @@ For successful transcript segments, the matching audio window is quantized to mo
 
 ## Targeted local translation
 
-Settings persists an optional target language in app-private preferences. The target menu is limited to language codes supported by the app's TranslateGemma configuration. A segment is translated only when source and target differ and the source code is supported. Unsupported source languages and same-language segments keep their original text without a translation.
+Settings persists an optional target language in app-private preferences. The target menu is limited to language codes supported by the pinned Hy-MT2 model and the ASR catalog. A segment is translated only when source and target differ and the source code is supported. Unsupported source languages and same-language segments keep their original text without a translation.
 
-TranslateGemma is opt-in: after choosing a target, the user explicitly downloads a pinned, approximately 2 GB INT4 `.litertlm` conversion. The artifact comes from `barakplasma/translategemma-4b-it-android-task-quantized` at revision `a45b06a66177e5cbc6d95babe2f89c1df75c0219`; installation verifies the expected 2,011,201,536-byte size and SHA-256 `94d2edceddeefe94aeb81fa3446f0b392c91e62f187392e049d4f74b2bb2315b` before an atomic move into app-private storage. Interrupted partial files are retained across process exits and resumed with HTTP byte ranges when the server supports them; a server that ignores ranges causes a clean full restart. The UI shows a Resume action and current partial percentage. The Android runtime uses LiteRT-LM 0.16.1 with its CPU backend and Kotlin 2.2.21; model loading still requires an on-device inference smoke test. Transcript text is passed only to the local runtime, never to a network service.
+Translation is opt-in. After choosing a target, the user explicitly downloads the 1.8B Hy-MT2 `.litertlm` artifact from `litert-community/Hy-MT2-1.8B`, pinned at revision `f61d275c76d097fa9b3728bd51ff8ade4c3328b6`. The app checks the exact 1,827,026,224-byte size and SHA-256 `275ff52bf04c4d577e1bf48733daa77d873d78b0637841574d7a10e1560a011a` before atomically installing it into app-private storage. Interrupted partials persist across process exits and resume with HTTP byte ranges when supported; servers that ignore ranges trigger a clean restart. Once the verified Hy-MT2 artifact is installed, the obsolete TranslateGemma file and partial are removed.
 
-The downloaded file is a third-party Android conversion of Google's TranslateGemma 4B model. Its weights are subject to Google's Gemma Terms of Use; the conversion scripts are Apache-2.0. The model card reports about 6 GB free RAM and 2 GB storage for INT4, so running it alongside ASR can exceed a device's available memory. Translation runs serially off the capture path. Original text is saved and displayed immediately; once translation succeeds, the translation and target tag are saved in SQLite and shown beneath the original. Copy/share actions include both texts. Changing the target affects new translation requests; existing translations retain their recorded target tag.
+LiteRT-LM 0.16.1 runs Hy-MT2 through its GPU backend. The manifest requests the optional Android GPU libraries; actual acceleration, speed, and memory use depend on device support. The model card reports a 1.83 GB artifact and device measurements on Galaxy S26, not the app's connected Sony device. Translation prompts use Hy-MT2's instruction format with the full target language name, and each transcript segment uses a fresh one-message conversation. Transcript text is sent only to the local runtime, never a network service. Translation runs serially off the audio-capture path. Original text is saved and shown immediately; after translation succeeds, the translation and target tag are saved in SQLite and shown beneath the original. Copy/share actions include both texts. Changing the target affects new translation requests; existing translations retain their recorded target tag.
+
+The Tencent Hy-MT2 model and the LiteRT-LM conversion are Apache-2.0. The model is smaller than the previous TranslateGemma 4B artifact, but peak memory and inference speed remain device-specific.
 
 ## Local transcript data
 
@@ -40,6 +42,6 @@ Non-empty original segments and optional translations are stored in the app-priv
 
 ## Upstream license and attribution
 
-The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). TranslateGemma model weights are governed by Google's Gemma Terms of Use; the Android conversion scripts are Apache-2.0. Verify those notices whenever changing a pinned revision or artifact.
+The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). Tencent Hy-MT2 and the LiteRT-LM conversion are Apache-2.0. Verify those notices whenever changing a pinned revision or artifact.
 
 Shared tests cover language selection, empty transcript handling, store append behavior, the exact five-second reset edge, model-language labels, installed-only settings visibility, interrupted-download Resume labels, alphabetical language entry/filter behavior, translation language matching and prompt formatting, and recent-audio expiration.

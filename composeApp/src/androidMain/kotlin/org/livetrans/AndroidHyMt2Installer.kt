@@ -7,12 +7,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.livetrans.core.AndroidTranslateGemmaRepository
+import org.livetrans.core.AndroidHyMt2Repository
 import org.livetrans.ui.LiveTransState
 
 /** Owns user-triggered download state for the optional local translation model. */
-internal class AndroidTranslateGemmaInstaller(
-    private val repository: AndroidTranslateGemmaRepository,
+internal class AndroidHyMt2Installer(
+    private val repository: AndroidHyMt2Repository,
     private val state: MutableStateFlow<LiveTransState>,
     private val scope: CoroutineScope,
 ) {
@@ -25,7 +25,7 @@ internal class AndroidTranslateGemmaInstaller(
                 it.copy(
                     translationModelDownloading = true,
                     translationModelDownloadProgress = null,
-                    status = "Downloading TranslateGemma 4B (~2 GB)…",
+                    status = "Downloading Hy-MT2 1.8B (~1.83 GB)…",
                 )
             }
             try {
@@ -39,17 +39,17 @@ internal class AndroidTranslateGemmaInstaller(
                         translationModelInstalled = true,
                         translationModelDownloading = false,
                         translationModelDownloadProgress = null,
-                        status = "TranslateGemma is ready for offline use.",
+                        status = "Hy-MT2 is ready for offline use.",
                     )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IOException) {
-                state.update { it.copy(status = "TranslateGemma download failed: ${failure.message}") }
+                state.update { it.copy(status = "Hy-MT2 download failed: ${failure.message}") }
             } catch (failure: IllegalStateException) {
-                state.update { it.copy(status = "TranslateGemma download failed: ${failure.message}") }
+                state.update { it.copy(status = "Hy-MT2 download failed: ${failure.message}") }
             } catch (failure: SecurityException) {
-                state.update { it.copy(status = "TranslateGemma download failed: ${failure.message}") }
+                state.update { it.copy(status = "Hy-MT2 download failed: ${failure.message}") }
             } finally {
                 state.update {
                     it.copy(

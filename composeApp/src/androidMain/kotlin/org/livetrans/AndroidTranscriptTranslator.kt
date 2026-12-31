@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.livetrans.core.AndroidTranscriptStore
-import org.livetrans.core.AndroidTranslateGemmaEngine
-import org.livetrans.core.AndroidTranslateGemmaRepository
+import org.livetrans.core.AndroidHyMt2Engine
+import org.livetrans.core.AndroidHyMt2Repository
 import org.livetrans.core.TranscriptSegment
 import org.livetrans.core.shouldTranslate
 import org.livetrans.ui.LiveTransState
@@ -20,8 +20,8 @@ private data class TranslationRequest(val segment: TranscriptSegment, val target
 
 /** Keeps inference off the audio-capture path and serializes access to the local model. */
 internal class AndroidTranscriptTranslator(
-    private val repository: AndroidTranslateGemmaRepository,
-    private val engine: AndroidTranslateGemmaEngine,
+    private val repository: AndroidHyMt2Repository,
+    private val engine: AndroidHyMt2Engine,
     private val store: AndroidTranscriptStore,
     private val state: MutableStateFlow<LiveTransState>,
     scope: CoroutineScope,
@@ -49,11 +49,7 @@ internal class AndroidTranscriptTranslator(
     private suspend fun process(request: TranslationRequest) {
         try {
             if (!isCurrentRequest(request)) return
-            val translatedText = engine.translate(
-                request.segment.text,
-                request.segment.languageTag,
-                request.targetLanguageTag,
-            )
+            val translatedText = engine.translate(request.segment.text, request.targetLanguageTag)
             if (translatedText.isBlank()) return
             storeTranslation(request, translatedText)
         } catch (cancelled: CancellationException) {

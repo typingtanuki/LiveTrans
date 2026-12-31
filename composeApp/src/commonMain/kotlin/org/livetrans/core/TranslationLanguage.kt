@@ -1,38 +1,36 @@
 package org.livetrans.core
 
-/** A target language supported by the app's TranslateGemma 4B mobile model. */
+/** A target language supported by Tencent Hy-MT2-1.8B. */
 data class TranslationLanguage(val tag: String, val name: String)
 
-private val TRANSLATE_GEMMA_LANGUAGE_CODES = setOf(
-    "ar", "bg", "bn", "cs", "da", "de", "el", "en", "es", "et", "fa", "fi", "fr", "gu", "he",
-    "hi", "hr", "hu", "id", "is", "it", "ja", "kn", "ko", "lt", "lv", "ml", "mr", "nl", "no",
-    "pa", "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "sw", "ta", "te", "th", "tr", "uk",
-    "ur", "vi", "zh",
+private val HY_MT2_LANGUAGE_CODES = setOf(
+    "ar", "bn", "bo", "cs", "de", "en", "es", "fa", "fr", "gu", "he", "hi", "id", "it", "ja",
+    "kk", "km", "ko", "mn", "mr", "ms", "my", "nl", "pl", "pt", "ru", "ta", "te", "th", "tl",
+    "tr", "uk", "ur", "vi", "zh", "ug",
 )
 
-/** Targets are limited to languages evaluated by TranslateGemma and offered by the ASR catalog. */
+/** Target and source languages are limited to Hy-MT2 support and the installed ASR catalog. */
 val TRANSLATION_TARGET_LANGUAGES: List<TranslationLanguage> = ASR_MODEL_CATALOG
     .flatMap { model ->
         model.languageTags.zip(model.languageChoices).map { (tag, choice) ->
             TranslationLanguage(tag.substringBefore('-'), choice.substringBefore(" (also "))
         }
     }
-    .filter { it.tag in TRANSLATE_GEMMA_LANGUAGE_CODES }
+    .filter { it.tag in HY_MT2_LANGUAGE_CODES }
     .distinctBy(TranslationLanguage::tag)
     .sortedBy { it.name.lowercase() }
 
 fun shouldTranslate(sourceLanguageTag: String, targetLanguageTag: String): Boolean {
     val sourceCode = sourceLanguageTag.substringBefore('-').lowercase()
     val targetCode = targetLanguageTag.substringBefore('-').lowercase()
-    return sourceCode in TRANSLATE_GEMMA_LANGUAGE_CODES &&
-        targetCode in TRANSLATE_GEMMA_LANGUAGE_CODES &&
+    return sourceCode in HY_MT2_LANGUAGE_CODES &&
+        targetCode in HY_MT2_LANGUAGE_CODES &&
         sourceCode != targetCode
 }
 
-fun translateGemmaPrompt(sourceLanguageTag: String, targetLanguageTag: String, text: String): String =
-    "<src>${sourceLanguageTag.substringBefore('-')}</src>" +
-        "<dst>${targetLanguageTag.substringBefore('-')}</dst>" +
-        "<text>$text</text>"
+fun hyMt2Prompt(targetLanguageTag: String, text: String): String =
+    "Translate the following text into ${translationLanguageName(targetLanguageTag)}. " +
+        "Note that you should **only output the translated result without any additional explanation**:\n\n$text"
 
 fun translationLanguageName(languageTag: String): String =
     TRANSLATION_TARGET_LANGUAGES.firstOrNull { it.tag == languageTag.substringBefore('-') }?.name ?: languageTag

@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class TranslateGemmaTest {
+class HyMt2Test {
     @Test
     fun translatesOnlySupportedLanguagePairsThatDiffer() {
         assertTrue(shouldTranslate("fr", "en"))
@@ -28,10 +28,12 @@ class TranslateGemmaTest {
     }
 
     @Test
-    fun buildsLiteRtPromptAndExportsBothTranscriptTexts() {
+    fun buildsHyMt2PromptAndExportsBothTranscriptTexts() {
         assertEquals(
-            "<src>fr</src><dst>en</dst><text>Bonjour</text>",
-            translateGemmaPrompt("fr-FR", "en", "Bonjour"),
+            "Translate the following text into English. " +
+                "Note that you should **only output the translated result " +
+                "without any additional explanation**:\n\nBonjour",
+            hyMt2Prompt("en", "Bonjour"),
         )
         val segment = TranscriptSegment(
             id = "segment-1",

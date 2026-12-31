@@ -10,24 +10,24 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Serialized, lazy CPU-backed TranslateGemma runtime for the downloaded LiteRT-LM model. */
-class AndroidTranslateGemmaEngine(private val modelFile: File) : AutoCloseable {
+/** Serialized, lazy GPU-backed Hy-MT2 runtime for the downloaded LiteRT-LM model. */
+class AndroidHyMt2Engine(private val modelFile: File) : AutoCloseable {
     private val mutex = Mutex()
     private var engine: Engine? = null
 
-    suspend fun translate(text: String, sourceLanguageTag: String, targetLanguageTag: String): String =
+    suspend fun translate(text: String, targetLanguageTag: String): String =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                check(modelFile.isFile) { "TranslateGemma model is not installed" }
+                check(modelFile.isFile) { "Hy-MT2 model is not installed" }
                 val runtime = engine ?: Engine(
-                    EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU()),
+                    EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.GPU()),
                 ).also {
                     it.initialize()
                     engine = it
                 }
                 runtime.createConversation().use { conversation ->
                     conversation.sendMessage(
-                        Message.user(translateGemmaPrompt(sourceLanguageTag, targetLanguageTag, text)),
+                        Message.user(hyMt2Prompt(targetLanguageTag, text)),
                     ).toString().trim()
                 }
             }

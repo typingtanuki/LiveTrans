@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 import org.livetrans.core.AndroidModelRepository
 import org.livetrans.core.AndroidTinyAsrEngine
 import org.livetrans.core.AndroidTranscriptStore
-import org.livetrans.core.AndroidTranslateGemmaEngine
-import org.livetrans.core.AndroidTranslateGemmaRepository
+import org.livetrans.core.AndroidHyMt2Engine
+import org.livetrans.core.AndroidHyMt2Repository
 import org.livetrans.core.ConversationProcessor
 import org.livetrans.core.MicrophoneCapture
 import org.livetrans.core.RecentAudioBuffer
@@ -45,9 +45,9 @@ class AndroidAppController(context: Context) {
     private val repository = AndroidModelRepository(appContext)
     private val store = AndroidTranscriptStore(appContext)
     private val engine = AndroidTinyAsrEngine(repository)
-    private val translationRepository = AndroidTranslateGemmaRepository(appContext)
+    private val translationRepository = AndroidHyMt2Repository(appContext)
     private lateinit var transcriptTranslator: AndroidTranscriptTranslator
-    private lateinit var translationModelInstaller: AndroidTranslateGemmaInstaller
+    private lateinit var translationModelInstaller: AndroidHyMt2Installer
     private val microphone = MicrophoneCapture(appContext)
     private val recentAudio = RecentAudioBuffer(SystemClock::elapsedRealtime)
     private val transcriptCorrection = AndroidTranscriptCorrection(engine, store, recentAudio)
@@ -77,12 +77,12 @@ class AndroidAppController(context: Context) {
     init {
         transcriptTranslator = AndroidTranscriptTranslator(
             translationRepository,
-            AndroidTranslateGemmaEngine(translationRepository.modelFile),
+            AndroidHyMt2Engine(translationRepository.modelFile),
             store,
             mutableState,
             scope,
         )
-        translationModelInstaller = AndroidTranslateGemmaInstaller(translationRepository, mutableState, scope)
+        translationModelInstaller = AndroidHyMt2Installer(translationRepository, mutableState, scope)
         scope.launch {
             refreshModels()
             mutableState.value = mutableState.value.copy(transcripts = store.loadAll())

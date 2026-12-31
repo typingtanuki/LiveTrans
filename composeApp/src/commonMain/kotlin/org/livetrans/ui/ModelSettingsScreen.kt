@@ -163,22 +163,22 @@ private fun TargetLanguagePicker(state: LiveTransState, actions: LiveTransAction
 private fun TranslationModelControls(state: LiveTransState, actions: LiveTransActions) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            "TranslateGemma 4B runs on-device. INT4 needs about 2 GB storage and roughly 6 GB free RAM.",
+            "Hy-MT2 1.8B runs on-device. Download is about 1.83 GB; translation can use several GB of device memory.",
         )
         Text(
             "Unsupported source languages and matching source/target languages remain untranslated.",
         )
         Text(
-            "Third-party Android conversion of Google's TranslateGemma 4B. Transcript text stays on-device.",
+            "Tencent Hy-MT2 LiteRT-LM conversion, Apache-2.0. Transcript text stays on-device.",
             style = MaterialTheme.typography.bodySmall,
         )
         val uriHandler = LocalUriHandler.current
         Text(
-            "Model card and Gemma terms",
+            "Hy-MT2 model card and Apache-2.0 license",
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.clickable {
-                uriHandler.openUri("https://huggingface.co/barakplasma/translategemma-4b-it-android-task-quantized")
+                uriHandler.openUri("https://huggingface.co/litert-community/Hy-MT2-1.8B")
             },
         )
         TranslationModelStatus(state, actions)
@@ -199,7 +199,7 @@ private fun TranslationModelStatus(state: LiveTransState, actions: LiveTransActi
                 Text(
                     state.translationModelDownloadProgress?.let {
                         "Downloading ${(it * PROGRESS_PERCENT_MULTIPLIER).toInt()}%"
-                    } ?: "Downloading TranslateGemma 4B…",
+                    } ?: "Downloading Hy-MT2 1.8B…",
                 )
             }
         }
@@ -207,7 +207,7 @@ private fun TranslationModelStatus(state: LiveTransState, actions: LiveTransActi
             Button(onClick = { actions.dispatch(LiveTransCommand.DownloadTranslationModel) }) {
                 val progress = state.translationModelDownloadProgress
                 Text(
-                    "${downloadActionLabel(progress != null)} TranslateGemma 4B (~2 GB)" +
+                    "${downloadActionLabel(progress != null)} Hy-MT2 1.8B (~1.83 GB)" +
                         (progress?.let { " (${(it * PROGRESS_PERCENT_MULTIPLIER).toInt()}%)" } ?: ""),
                 )
             }
