@@ -1,12 +1,13 @@
 # LiveTrans
 
-Android-first Kotlin Multiplatform app for local, multilingual conversation transcription. Select and download ASR language packages; tinylid detects among installed language tags, then tinyasr transcribes speech on-device. A silence gap greater than 10 seconds starts a fresh language-detection run.
+Android-first Kotlin Multiplatform app for local, multilingual conversation transcription. Download language packages in Settings; tinylid detects among installed language tags, then tinyasr transcribes speech on-device. A silence gap greater than 5 seconds starts a fresh language-detection run.
 
 ## Features
 
 - Android microphone capture as mono 16 kHz audio, with Silero VAD filtering.
-- Pinned, optional language-model downloads; only one ASR model stays loaded at a time.
-- Local SQLite transcript history with Android copy and share actions.
+- Pinned, optional language-model downloads and language filtering in Settings; only one ASR model stays loaded at a time.
+- Blue light/dark themes follow the system setting.
+- Local SQLite transcript history with language-switch countdown, forced redetection, and Android copy/share actions.
 - No audio or transcript upload. Internet access is used only for model downloads.
 
 ## Model notices

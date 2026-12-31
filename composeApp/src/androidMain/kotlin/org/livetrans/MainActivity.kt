@@ -12,6 +12,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import org.livetrans.ui.LiveTransActions
 import org.livetrans.ui.LiveTransApp
+import org.livetrans.ui.LiveTransCommand
 
 class MainActivity : ComponentActivity() {
     private lateinit var controller: AndroidAppController
@@ -39,7 +40,8 @@ class MainActivity : ComponentActivity() {
                     removeModel = controller::removeModel,
                     copyText = ::copyTranscript,
                     shareText = ::shareTranscript,
-                    clearTranscripts = controller::clearTranscripts,
+                    clearTranscripts = { controller.dispatch(LiveTransCommand.ClearHistory) },
+                    dispatch = controller::dispatch,
                 ),
             )
         }

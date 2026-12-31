@@ -6,6 +6,19 @@ data class AsrModelPackage(
     val languageTags: List<String>,
 ) {
     val assetName: String = "$id.tzf.gz"
+    val languageChoices: List<String>
+        get() {
+            val names = when (id) {
+                "ku" -> listOf("Kurdish (Kurmanji)", "Kurdish (Sorani)")
+                "uz" -> listOf("Uzbek (Latin)", "Uzbek (Cyrillic)")
+                else -> displayName.split(", ")
+            }
+            require(names.size == languageTags.size) { "Language names must match model language tags" }
+            return names.mapIndexed { index, name ->
+                val alternatives = names.filterIndexed { otherIndex, _ -> index != otherIndex }
+                if (alternatives.isEmpty()) name else "$name (also ${alternatives.joinToString(", ")})"
+            }
+        }
 }
 
 /** Model package names and codes match the upstream tinyasr model directory at the pinned source revision. */

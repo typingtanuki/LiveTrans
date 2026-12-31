@@ -9,7 +9,7 @@ import kotlin.coroutines.startCoroutine
 
 class ConversationProcessorTest {
     @Test
-    fun keepsDetectedLanguageAtPauseBoundaryAndRedetectsAfterTenSeconds() = runTest {
+    fun keepsDetectedLanguageAtPauseBoundaryAndRedetectsAfterFiveSeconds() = runTest {
         var now = 1_000L
         val detections = mutableListOf<String>()
         val stored = mutableListOf<TranscriptSegment>()
@@ -45,6 +45,49 @@ class ConversationProcessorTest {
         assertEquals("fr", nextSpeaker?.languageTag)
         assertEquals(listOf("en", "fr"), detections)
         assertEquals(3, stored.size)
+    }
+
+    @Test
+    fun reportsCountdownAndAllowsForcedRedetection() = runTest {
+        var now = 10_000L
+        var nextLanguage = "en"
+        val detections = mutableListOf<String>()
+        val engine = object : LocalSpeechEngine {
+            override suspend fun detectLanguage(audio: FloatArray, installedLanguageTags: Set<String>): String {
+                detections += nextLanguage
+                return nextLanguage
+            }
+
+            override suspend fun transcribe(audio: FloatArray, languageTag: String): String = "speech"
+        }
+        val processor = ConversationProcessor(
+            engine = engine,
+            store = object : TranscriptStore {
+                override suspend fun append(segment: TranscriptSegment) = Unit
+            },
+            installedLanguageTags = setOf("en", "fr"),
+            nowMillis = { now },
+            newId = { "id" },
+        )
+
+        processor.processSpeech(floatArrayOf(0.1f))
+        assertEquals(5_000L, processor.status().languageSwitchRemainingMillis)
+        now += 1_250L
+        assertEquals(3_750L, processor.status().languageSwitchRemainingMillis)
+        now += 3_750L
+        assertEquals(0L, processor.status().languageSwitchRemainingMillis)
+
+        processor.forceRedetection()
+        assertNull(processor.status().languageTag)
+        nextLanguage = "fr"
+        assertEquals("fr", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        assertEquals(listOf("en", "fr"), detections)
+
+        now += SPEAKER_PAUSE_MILLIS + 1
+        assertNull(processor.status().languageTag)
+        nextLanguage = "en"
+        assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        assertEquals(listOf("en", "fr", "en"), detections)
     }
 
     @Test

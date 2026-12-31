@@ -3,7 +3,7 @@ package org.livetrans.core
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-const val SPEAKER_PAUSE_MILLIS: Long = 10_000
+const val SPEAKER_PAUSE_MILLIS: Long = 5_000
 
 /** A detected language and text produced for one audio window. */
 data class TranscriptSegment(
@@ -12,6 +12,10 @@ data class TranscriptSegment(
     val text: String,
     val startedAtMillis: Long,
     val endedAtMillis: Long,
+)
+data class ConversationStatus(
+    val languageTag: String?,
+    val languageSwitchRemainingMillis: Long?,
 )
 
 /** Platform adapter for the local tinyasr/tinylid native engine. Audio is mono float PCM at 16 kHz. */
@@ -49,6 +53,7 @@ class ConversationProcessor(
         val currentTime = nowMillis()
         if (lastSpeechAtMillis?.let { currentTime - it > SPEAKER_PAUSE_MILLIS } == true) {
             currentLanguage = null
+            lastSpeechAtMillis = null
         }
 
         val language = currentLanguage
@@ -69,6 +74,23 @@ class ConversationProcessor(
         )
         store.append(segment)
         segment
+    }
+
+    suspend fun forceRedetection() = mutex.withLock {
+        currentLanguage = null
+        lastSpeechAtMillis = null
+    }
+
+    suspend fun status(): ConversationStatus = mutex.withLock {
+        val language = currentLanguage ?: return@withLock ConversationStatus(null, null)
+        val lastSpeech = lastSpeechAtMillis ?: return@withLock ConversationStatus(null, null)
+        val elapsed = (nowMillis() - lastSpeech).coerceAtLeast(0)
+        if (elapsed > SPEAKER_PAUSE_MILLIS) {
+            currentLanguage = null
+            lastSpeechAtMillis = null
+            return@withLock ConversationStatus(null, null)
+        }
+        ConversationStatus(language, (SPEAKER_PAUSE_MILLIS - elapsed).coerceAtLeast(0))
     }
 
     /** Forget language context when a recording is explicitly stopped or fails. */

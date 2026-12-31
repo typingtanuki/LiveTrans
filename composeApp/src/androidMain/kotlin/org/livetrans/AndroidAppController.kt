@@ -11,9 +11,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.livetrans.core.AndroidModelRepository
 import org.livetrans.core.AndroidTinyAsrEngine
@@ -22,8 +24,11 @@ import org.livetrans.core.ConversationProcessor
 import org.livetrans.core.MicrophoneCapture
 import org.livetrans.core.ASR_MODEL_CATALOG
 import org.livetrans.core.TranscriptSegment
+import org.livetrans.ui.LiveTransCommand
 import org.livetrans.ui.LiveTransState
 import org.livetrans.ui.ModelOption
+
+private const val SESSION_STATUS_REFRESH_MILLIS = 250L
 
 class AndroidAppController(context: Context) {
     private val appContext = context.applicationContext
@@ -33,11 +38,14 @@ class AndroidAppController(context: Context) {
     private val engine = AndroidTinyAsrEngine(repository)
     private val microphone = MicrophoneCapture(appContext)
     private var captureJob: Job? = null
+    private var countdownJob: Job? = null
     private var processor: ConversationProcessor? = null
 
     private val mutableState = MutableStateFlow(
         LiveTransState(
-            models = ASR_MODEL_CATALOG.map { ModelOption(it.id, it.displayName, false) },
+            models = ASR_MODEL_CATALOG.map {
+                ModelOption(it.id, it.displayName, it.languageChoices, installed = false)
+            },
             transcripts = emptyList(),
             isRecording = false,
             status = "Download one or more language packages to begin.",
@@ -55,7 +63,12 @@ class AndroidAppController(context: Context) {
     fun installModel(id: String) {
         val model = ASR_MODEL_CATALOG.firstOrNull { it.id == id } ?: return
         scope.launch {
-            mutableState.value = mutableState.value.copy(status = "Downloading ${model.displayName}…")
+            mutableState.value = mutableState.value.copy(
+                status = "Downloading ${model.displayName}…",
+                models = mutableState.value.models.map { option ->
+                    if (option.id == id) option.copy(isDownloading = true) else option
+                },
+            )
             try {
                 engine.install(model)
                 refreshModels()
@@ -63,11 +76,17 @@ class AndroidAppController(context: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IOException) {
-                setFailureStatus("Model install failed", failure)
+                mutableState.setFailureStatus("Model install failed", failure)
             } catch (failure: IllegalStateException) {
-                setFailureStatus("Model install failed", failure)
+                mutableState.setFailureStatus("Model install failed", failure)
             } catch (failure: SecurityException) {
-                setFailureStatus("Model install failed", failure)
+                mutableState.setFailureStatus("Model install failed", failure)
+            } finally {
+                mutableState.value = mutableState.value.copy(
+                    models = mutableState.value.models.map { option ->
+                        if (option.id == id) option.copy(isDownloading = false) else option
+                    },
+                )
             }
         }
     }
@@ -83,11 +102,11 @@ class AndroidAppController(context: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IOException) {
-                setFailureStatus("Model removal failed", failure)
+                mutableState.setFailureStatus("Model removal failed", failure)
             } catch (failure: IllegalStateException) {
-                setFailureStatus("Model removal failed", failure)
+                mutableState.setFailureStatus("Model removal failed", failure)
             } catch (failure: SecurityException) {
-                setFailureStatus("Model removal failed", failure)
+                mutableState.setFailureStatus("Model removal failed", failure)
             }
         }
     }
@@ -107,7 +126,7 @@ class AndroidAppController(context: Context) {
                 engine.openInstalledModels()
                 val languageTags = engine.installedLanguageTags()
                 check(languageTags.isNotEmpty()) { "Install a language package first" }
-                processor = ConversationProcessor(
+                val activeProcessor = ConversationProcessor(
                     engine = engine,
                     store = store,
                     installedLanguageTags = languageTags,
@@ -115,52 +134,51 @@ class AndroidAppController(context: Context) {
                     timestampMillis = System::currentTimeMillis,
                     newId = { UUID.randomUUID().toString() },
                 )
+                processor = activeProcessor
                 mutableState.value = mutableState.value.copy(isRecording = true, status = "Listening on this device.")
-                captureJob = scope.launch(Dispatchers.IO) {
-                    try {
-                        microphone.capture { audio ->
-                            if (engine.hasSpeech(audio)) {
-                                processor?.processSpeech(audio)?.let(::addTranscript)
-                            }
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: IOException) {
-                        setFailureStatus("Recording stopped", failure)
-                    } catch (failure: IllegalStateException) {
-                        setFailureStatus("Recording stopped", failure)
-                    } catch (failure: IllegalArgumentException) {
-                        setFailureStatus("Recording stopped", failure)
-                    } catch (failure: SecurityException) {
-                        setFailureStatus("Recording stopped", failure)
-                    } finally {
-                        processor?.reset()
-                        mutableState.value = mutableState.value.copy(isRecording = false)
+                countdownJob = scope.launch {
+                    while (isActive) {
+                        updateSessionStatus()
+                        delay(SESSION_STATUS_REFRESH_MILLIS)
                     }
                 }
+                captureJob = scope.launch(Dispatchers.IO) { captureAudio(activeProcessor) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IOException) {
-                setFailureStatus("Could not start recording", failure, isRecording = false)
+                mutableState.setFailureStatus("Could not start recording", failure, isRecording = false)
             } catch (failure: IllegalStateException) {
-                setFailureStatus("Could not start recording", failure, isRecording = false)
+                mutableState.setFailureStatus("Could not start recording", failure, isRecording = false)
             } catch (failure: IllegalArgumentException) {
-                setFailureStatus("Could not start recording", failure, isRecording = false)
+                mutableState.setFailureStatus("Could not start recording", failure, isRecording = false)
             } catch (failure: SecurityException) {
-                setFailureStatus("Could not start recording", failure, isRecording = false)
+                mutableState.setFailureStatus("Could not start recording", failure, isRecording = false)
             }
         }
     }
 
-    fun clearTranscripts() {
-        scope.launch {
-            store.deleteAll()
-            mutableState.value = mutableState.value.copy(
-                transcripts = emptyList(),
-                status = "Transcript history cleared.",
-            )
+    fun dispatch(command: LiveTransCommand) {
+        when (command) {
+            LiveTransCommand.OpenSettings -> mutableState.value = mutableState.value.copy(showSettings = true)
+            LiveTransCommand.CloseSettings -> mutableState.value = mutableState.value.copy(showSettings = false)
+            is LiveTransCommand.FilterLanguages -> {
+                mutableState.value = mutableState.value.copy(languageFilter = command.query)
+            }
+            LiveTransCommand.ClearHistory -> scope.launch {
+                store.deleteAll()
+                mutableState.value = mutableState.value.copy(
+                    transcripts = emptyList(),
+                    status = "Transcript history cleared.",
+                )
+            }
+            LiveTransCommand.ForceRedetection -> scope.launch {
+                processor?.forceRedetection()
+                updateSessionStatus()
+                mutableState.value = mutableState.value.copy(status = "Will detect language on the next speech.")
+            }
         }
     }
+
 
     fun close() {
         scope.coroutineContext[Job]?.invokeOnCompletion {
@@ -170,10 +188,43 @@ class AndroidAppController(context: Context) {
         scope.cancel()
     }
 
+    private suspend fun captureAudio(activeProcessor: ConversationProcessor) {
+        try {
+            microphone.capture { audio ->
+                if (engine.hasSpeech(audio)) {
+                    activeProcessor.processSpeech(audio)?.let { segment ->
+                        mutableState.value = mutableState.value.copy(
+                            transcripts = listOf(segment) + mutableState.value.transcripts,
+                        )
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: IOException) {
+            mutableState.setFailureStatus("Recording stopped", failure)
+        } catch (failure: IllegalStateException) {
+            mutableState.setFailureStatus("Recording stopped", failure)
+        } catch (failure: IllegalArgumentException) {
+            mutableState.setFailureStatus("Recording stopped", failure)
+        } catch (failure: SecurityException) {
+            mutableState.setFailureStatus("Recording stopped", failure)
+        } finally {
+            countdownJob?.cancel()
+            countdownJob = null
+            activeProcessor.reset()
+            updateSessionStatus()
+            mutableState.value = mutableState.value.copy(isRecording = false)
+        }
+    }
+
     private suspend fun stopRecording() {
         captureJob?.cancelAndJoin()
         captureJob = null
+        countdownJob?.cancelAndJoin()
+        countdownJob = null
         processor?.reset()
+        updateSessionStatus()
         mutableState.value = mutableState.value.copy(isRecording = false, status = "Recording stopped.")
     }
 
@@ -181,21 +232,33 @@ class AndroidAppController(context: Context) {
         val installedIds = repository.installedModels().mapTo(mutableSetOf()) { it.id }
         mutableState.value = mutableState.value.copy(
             models = ASR_MODEL_CATALOG.map { model ->
-                ModelOption(model.id, model.displayName, model.id in installedIds)
+                ModelOption(
+                    model.id,
+                    model.displayName,
+                    model.languageChoices,
+                    model.id in installedIds,
+                    mutableState.value.models.firstOrNull { it.id == model.id }?.isDownloading == true,
+                )
             },
         )
     }
 
-    private fun setFailureStatus(action: String, failure: Throwable, isRecording: Boolean? = null) {
+    private suspend fun updateSessionStatus() {
+        val sessionStatus = processor?.status()
         mutableState.value = mutableState.value.copy(
-            isRecording = isRecording ?: mutableState.value.isRecording,
-            status = "$action: ${failure.message}",
+            activeLanguageTag = sessionStatus?.languageTag,
+            languageSwitchRemainingMillis = sessionStatus?.languageSwitchRemainingMillis,
         )
     }
+}
 
-    private fun addTranscript(segment: TranscriptSegment) {
-        mutableState.value = mutableState.value.copy(
-            transcripts = listOf(segment) + mutableState.value.transcripts,
-        )
-    }
+private fun MutableStateFlow<LiveTransState>.setFailureStatus(
+    action: String,
+    failure: Throwable,
+    isRecording: Boolean? = null,
+) {
+    value = value.copy(
+        isRecording = isRecording ?: value.isRecording,
+        status = "$action: ${failure.message}",
+    )
 }

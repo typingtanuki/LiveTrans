@@ -10,36 +10,45 @@ class AndroidTinyAsrEngine(
     private val native: TinyAsrNative = TinyAsrNative(),
 ) : LocalSpeechEngine, AutoCloseable {
     private val mutex = Mutex()
+    private val repositoryMutex = Mutex()
     private var activeModel: LoadedModel? = null
     private var lidHandle = 0L
 
     suspend fun openInstalledModels() = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            if (lidHandle == 0L && repository.installedModels().isNotEmpty()) {
-                repository.ensureFoundationalModels()
-                lidHandle = native.nativeCreateLid(repository.lidFile().absolutePath, repository.vadFile().absolutePath)
-                check(lidHandle != 0L) { "Could not load the local language detector" }
+        repositoryMutex.withLock {
+            mutex.withLock {
+                if (lidHandle == 0L && repository.installedModels().isNotEmpty()) {
+                    repository.ensureFoundationalModels()
+                    lidHandle =
+                        native.nativeCreateLid(repository.lidFile().absolutePath, repository.vadFile().absolutePath)
+                    check(lidHandle != 0L) { "Could not load the local language detector" }
+                }
             }
         }
     }
 
     suspend fun install(model: AsrModelPackage) = withContext(Dispatchers.IO) {
-        repository.install(model)
-        mutex.withLock {
-            if (lidHandle == 0L) {
-                lidHandle = native.nativeCreateLid(repository.lidFile().absolutePath, repository.vadFile().absolutePath)
-                check(lidHandle != 0L) { "Could not load the local language detector" }
+        repositoryMutex.withLock {
+            repository.install(model)
+            mutex.withLock {
+                if (lidHandle == 0L) {
+                    lidHandle =
+                        native.nativeCreateLid(repository.lidFile().absolutePath, repository.vadFile().absolutePath)
+                    check(lidHandle != 0L) { "Could not load the local language detector" }
+                }
             }
         }
     }
 
     suspend fun remove(model: AsrModelPackage) = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            if (activeModel?.id == model.id) closeActiveModel()
-            repository.remove(model)
-            if (repository.installedModels().isEmpty() && lidHandle != 0L) {
-                native.nativeCloseLid(lidHandle)
-                lidHandle = 0L
+        repositoryMutex.withLock {
+            mutex.withLock {
+                if (activeModel?.id == model.id) closeActiveModel()
+                repository.remove(model)
+                if (repository.installedModels().isEmpty() && lidHandle != 0L) {
+                    native.nativeCloseLid(lidHandle)
+                    lidHandle = 0L
+                }
             }
         }
     }

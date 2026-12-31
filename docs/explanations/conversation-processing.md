@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 3
+revision: 5
 trailingNewlines: 0
-description: "Explains on-device model downloads, tinylid detection, tinyasr transcription, ten-second speaker-language boundaries, and local transcript storage."
+description: "Explains on-device ASR model management, tinylid/tinyasr integration, five-second language resets, countdown controls, and local transcript storage."
 quadrant: explanation
 ---
 
@@ -16,11 +16,13 @@ quadrant: explanation
 
 Android captures mono PCM16 at 16 kHz and converts one-second windows to float audio. Silero VAD filters windows without speech. The Android engine uses the pinned tinyasr/tinylid native library through JNI; speech recognition itself has no network dependency. Model downloads use HTTPS from the pinned upstream revision and are stored under the application private `filesDir/speech-models` directory.
 
-The installed model catalog supplies the language candidates to tinylid. At the start of a speaker-language run, the detector selects one installed language, then tinyasr transcribes subsequent speech windows for that language. The ASR package is loaded lazily and only one ASR model remains resident at a time to limit memory use. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language, that window is skipped.
+Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings has a language text filter, shows every language in a multi-language package as `A (also B, C)` and so on, and replaces an active download button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
+
+The installed model catalog supplies language candidates to tinylid. At the start of a speaker-language run, the detector selects one installed language, then tinyasr transcribes subsequent speech windows for that language. Only one ASR model remains resident at a time. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language, that window is skipped.
 
 ## Pause boundary
 
-`ConversationProcessor` serializes recognition calls and tracks monotonic elapsed time separately from wall-clock transcript timestamps. A gap strictly greater than 10,000 milliseconds clears the active language; the next speech window starts a new detection pass. A gap of exactly 10,000 milliseconds does not reset detection. Explicit stop and capture failure reset the processor.
+`ConversationProcessor` serializes recognition calls and tracks monotonic elapsed time separately from wall-clock transcript timestamps. A gap strictly greater than 5,000 milliseconds clears the active language; the next speech window starts a new detection pass. A gap of exactly 5,000 milliseconds does not reset detection. The recording UI counts down the remaining silence time while a language is active. Force redetection clears the current language immediately so the next speech window is detected again. Stop and capture failure reset the processor.
 
 ## Local transcript data
 
@@ -30,4 +32,4 @@ Non-empty segments are appended to the app private SQLite database. The UI lists
 
 The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). Verify those notices whenever changing the pinned revision.
 
-Shared tests cover language selection, empty transcript handling, store append behavior, and the exact ten-second reset edge.
+Shared tests cover language selection, empty transcript handling, store append behavior, the exact five-second reset edge, model-language labels, and filter matching.
