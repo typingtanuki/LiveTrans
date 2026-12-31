@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- AGP 8.x is pinned because the current KMP/Compose plugin set is validated on AGP 8.x. -->
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+</lint>

@@ -1,0 +1,35 @@
+build:
+  maxIssues: 0
+
+style:
+  MagicNumber:
+    active: true
+  WildcardImport:
+    active: true
+  UnusedPrivateMember:
+    active: true
+  ReturnCount:
+    active: true
+  ForbiddenComment:
+    active: true
+
+complexity:
+  LongMethod:
+    active: true
+  LongParameterList:
+    active: true
+  TooManyFunctions:
+    active: true
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ["Composable"]
+  TopLevelPropertyNaming:
+    active: true
+
+potential-bugs:
+  InvalidRange:
+    active: true
+  UnsafeCallOnNullableType:
+    active: true
