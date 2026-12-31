@@ -1,31 +1,19 @@
 package org.livetrans.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +23,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import org.livetrans.core.TranscriptSegment
-import org.livetrans.core.exportText
-import org.livetrans.core.translationLanguageName
 
 private const val BLUE_700 = 0xFF1565C0
 private const val BLUE_900 = 0xFF0D47A1
@@ -47,8 +33,6 @@ private const val DARK_PRIMARY = 0xFF90CAF9
 private const val DARK_SECONDARY = 0xFF64B5F6
 private const val DARK_TERTIARY = 0xFF42A5F5
 private const val MILLIS_PER_SECOND = 1_000L
-private const val CORRECTION_SPINNER_SIZE_DP = 20
-private const val CORRECTION_SPINNER_STROKE_DP = 2
 
 private val LightBlueScheme = lightColorScheme(
     primary = Color(BLUE_700),
@@ -116,11 +100,6 @@ data class LiveTransActions(
     val dispatch: (LiveTransCommand) -> Unit,
 )
 
-private data class TranscriptCardStatus(
-    val retainedMillis: Long?,
-    val isCorrecting: Boolean,
-    val isTranslationPending: Boolean,
-)
 
 @Composable
 fun LiveTransApp(state: LiveTransState, actions: LiveTransActions) {
@@ -216,116 +195,5 @@ private fun NoModelsNotice(actions: LiveTransActions) {
     }
 }
 
-@Composable
-private fun ColumnScope.TranscriptList(state: LiveTransState, actions: LiveTransActions) {
-    Text("Transcript", style = MaterialTheme.typography.titleMedium)
-    if (state.transcripts.isEmpty()) {
-        Text("No transcript segments yet.")
-        return
-    }
-    val languageChoices = remember(state.models) { correctionLanguageOptions(state.models) }
-    LazyColumn(
-        modifier = Modifier.weight(1f).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(state.transcripts, key = TranscriptSegment::id) { segment ->
-            TranscriptCard(
-                segment = segment,
-                status = TranscriptCardStatus(
-                    retainedMillis = state.recentAudioRemainingMillis[segment.id],
-                    isCorrecting = segment.id in state.correctingSegmentIds,
-                    isTranslationPending = segment.id in state.pendingTranslationSegmentIds,
-                ),
-                languageChoices = languageChoices,
-                actions = actions,
-            )
-        }
-    }
-}
 
-@Composable
-private fun TranscriptCard(
-    segment: TranscriptSegment,
-    status: TranscriptCardStatus,
-    languageChoices: List<ModelLanguageEntry>,
-    actions: LiveTransActions,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(segment.languageTag, style = MaterialTheme.typography.labelMedium)
-            Text(segment.text)
-            val translation = segment.translationText?.takeIf(String::isNotBlank)
-            if (translation != null) {
-                Text(
-                    "${translationLanguageName(segment.translationLanguageTag ?: "Translation")}: $translation",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            } else if (status.isTranslationPending) {
-                Text("Translating…", style = MaterialTheme.typography.bodySmall)
-            }
-            if (status.retainedMillis != null) {
-                TranscriptCorrectionControls(
-                    segment = segment,
-                    remainingMillis = status.retainedMillis,
-                    isCorrecting = status.isCorrecting,
-                    languageChoices = languageChoices,
-                    actions = actions,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { actions.copyText(segment.exportText()) }) { Text("Copy") }
-                OutlinedButton(onClick = { actions.shareText(segment.exportText()) }) { Text("Share") }
-            }
-        }
-    }
-}
 
-@Composable
-private fun TranscriptCorrectionControls(
-    segment: TranscriptSegment,
-    remainingMillis: Long,
-    isCorrecting: Boolean,
-    languageChoices: List<ModelLanguageEntry>,
-    actions: LiveTransActions,
-) {
-    var menuExpanded by remember(segment.id) { mutableStateOf(false) }
-    val remainingSeconds = remainingMillis / MILLIS_PER_SECOND +
-        if (remainingMillis % MILLIS_PER_SECOND == 0L) 0 else 1
-    val otherLanguages = languageChoices.filter { it.languageTag != segment.languageTag }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Audio retained for ${remainingSeconds}s", style = MaterialTheme.typography.bodySmall)
-        if (otherLanguages.isNotEmpty()) {
-            Box {
-                OutlinedButton(
-                    onClick = { menuExpanded = true },
-                    enabled = !isCorrecting,
-                ) {
-                    if (isCorrecting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(CORRECTION_SPINNER_SIZE_DP.dp),
-                            strokeWidth = CORRECTION_SPINNER_STROKE_DP.dp,
-                        )
-                    } else {
-                        Text("Change language")
-                    }
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    otherLanguages.forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(choice.language) },
-                            onClick = {
-                                menuExpanded = false
-                                actions.dispatch(LiveTransCommand.CorrectTranscript(segment.id, choice.languageTag))
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}

@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 14
+revision: 15
 trailingNewlines: 0
-description: "Explains local ASR, resumable downloads, transcript correction, and on-device Hy-MT2 translation."
+description: "Explains local ASR, transcript layout and correction timing, resumable downloads, and on-device Hy-MT2 translation."
 quadrant: explanation
 ---
 
@@ -24,7 +24,9 @@ The installed model catalog supplies language candidates to tinylid. At the star
 
 `ConversationProcessor` serializes recognition calls and tracks monotonic elapsed time separately from wall-clock transcript timestamps. A gap strictly greater than 5,000 milliseconds clears the active language; the next speech window starts a new detection pass. A gap of exactly 5,000 milliseconds does not reset detection. The recording UI counts down the remaining silence time while a language is active. Force redetection clears the current language immediately so the next speech window is detected again. Stop and capture failure reset the processor.
 
-For successful transcript segments, the matching audio window is quantized to mono PCM16 and copied into an in-memory cache for 120 seconds. The transcript card shows the remaining retention time and permits re-transcribing that segment in another installed language. A successful correction updates that segment text and language in SQLite while retaining its original timestamps. Any prior translation is cleared and eligible corrected text is queued for translation again. Cache entries expire by monotonic time; audio is never persisted and is cleared when the controller closes or history is cleared.
+Transcript messages are flat rows separated by a thin divider. Newest segments appear at the bottom. Original text and any translation are left aligned; the recognized language control sits at the top right. While that segment's audio is cached, its language control opens a menu of other installed ASR languages. The circular progress ring around the language code starts full and empties across the 120-second audio-retention window. After expiry the language remains visible but can no longer be changed from cached audio. Copy and Share remain with the message content.
+
+For successful transcript segments, the matching audio window is quantized to mono PCM16 and copied into an in-memory cache for 120 seconds. A successful correction updates that segment text and language in SQLite while retaining its original timestamps. Any prior translation is cleared and eligible corrected text is queued for translation again. Cache entries expire by monotonic time; audio is never persisted and is cleared when the controller closes or history is cleared.
 
 ## Targeted local translation
 
