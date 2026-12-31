@@ -2,9 +2,9 @@
 
 id: "build-and-verify"
 title: "Build and verify the Android app"
-revision: 4
+revision: 5
 trailingNewlines: 0
-description: "Documents the Android, Rust JNI, strict lint, unit-test, and ABI packaging gates used locally and in GitHub Actions."
+description: "Documents local and CI checks, the intentional LiteRT-LM compatibility baseline, and current device-test limits."
 quadrant: how_to
 ---
 
@@ -25,7 +25,7 @@ cargo test --manifest-path native/tinyasr-jni/Cargo.toml --locked
 ./gradlew --no-daemon :composeApp:testDebugUnitTest :composeApp:lintDebug detekt :composeApp:assembleDebug
 ```
 
-Android unit tests cover the shared pause-boundary processor and model-catalog invariants. Android lint treats warnings as errors; detekt uses all configured rules with zero tolerated findings. `assembleDebug` invokes Cargo through Gradle to package the Rust tinyasr/tinylid JNI library for arm64-v8a and x86_64. Native tests, clippy, Android lint, detekt, and APK packaging are required GitHub Actions gates; missing toolchains or failed checks are visible failures.
+Android unit tests cover the shared pause-boundary processor, model-catalog invariants, and translation language/prompt/export behavior. Android lint treats warnings as errors; its baseline contains one intentional `GradleDependency` advisory for LiteRT-LM 0.8.0. The app remains on Kotlin 2.1.20, while newer LiteRT-LM artifacts require newer Kotlin metadata. Detekt uses all configured rules with zero tolerated findings. `assembleDebug` invokes Cargo through Gradle to package the Rust tinyasr/tinylid JNI library for arm64-v8a and x86_64. Native tests, clippy, Android lint, detekt, and APK packaging are required GitHub Actions gates; missing toolchains or failed checks are visible failures.
 
 These checks do not exercise a physical microphone or decode a real utterance with downloaded weights. Perform that smoke test on an Android device or an emulator with working acceleration.
 

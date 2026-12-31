@@ -2,6 +2,7 @@ package org.livetrans
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.core.content.edit
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -21,11 +22,13 @@ import kotlinx.coroutines.launch
 import org.livetrans.core.AndroidModelRepository
 import org.livetrans.core.AndroidTinyAsrEngine
 import org.livetrans.core.AndroidTranscriptStore
+import org.livetrans.core.AndroidTranslateGemmaEngine
+import org.livetrans.core.AndroidTranslateGemmaRepository
 import org.livetrans.core.ConversationProcessor
 import org.livetrans.core.MicrophoneCapture
 import org.livetrans.core.RecentAudioBuffer
 import org.livetrans.core.ASR_MODEL_CATALOG
-import org.livetrans.core.TranscriptSegment
+import org.livetrans.core.TRANSLATION_TARGET_LANGUAGES
 import org.livetrans.ui.LiveTransCommand
 import org.livetrans.ui.LiveTransState
 import org.livetrans.ui.ModelOption
@@ -33,6 +36,8 @@ import org.livetrans.ui.ModelOption
 private const val SESSION_STATUS_REFRESH_MILLIS = 250L
 private const val AUDIO_EXPIRY_REFRESH_MILLIS = 1_000L
 private const val NO_MODELS_STATUS = "Download one or more language packages to begin."
+private const val SETTINGS_PREFERENCES = "live_trans_settings"
+private const val TRANSLATION_TARGET_KEY = "translation_target_language"
 
 class AndroidAppController(context: Context) {
     private val appContext = context.applicationContext
@@ -40,6 +45,9 @@ class AndroidAppController(context: Context) {
     private val repository = AndroidModelRepository(appContext)
     private val store = AndroidTranscriptStore(appContext)
     private val engine = AndroidTinyAsrEngine(repository)
+    private val translationRepository = AndroidTranslateGemmaRepository(appContext)
+    private lateinit var transcriptTranslator: AndroidTranscriptTranslator
+    private lateinit var translationModelInstaller: AndroidTranslateGemmaInstaller
     private val microphone = MicrophoneCapture(appContext)
     private val recentAudio = RecentAudioBuffer(SystemClock::elapsedRealtime)
     private val transcriptCorrection = AndroidTranscriptCorrection(engine, store, recentAudio)
@@ -56,11 +64,24 @@ class AndroidAppController(context: Context) {
             transcripts = emptyList(),
             isRecording = false,
             status = NO_MODELS_STATUS,
+            targetLanguageTag = appContext
+                .getSharedPreferences(SETTINGS_PREFERENCES, Context.MODE_PRIVATE)
+                .getString(TRANSLATION_TARGET_KEY, null)
+                ?.takeIf { target -> TRANSLATION_TARGET_LANGUAGES.any { it.tag == target } },
+            translationModelInstalled = translationRepository.isInstalled(),
         ),
     )
     val state: StateFlow<LiveTransState> = mutableState.asStateFlow()
 
     init {
+        transcriptTranslator = AndroidTranscriptTranslator(
+            translationRepository,
+            AndroidTranslateGemmaEngine(translationRepository.modelFile),
+            store,
+            mutableState,
+            scope,
+        )
+        translationModelInstaller = AndroidTranslateGemmaInstaller(translationRepository, mutableState, scope)
         scope.launch {
             refreshModels()
             mutableState.value = mutableState.value.copy(transcripts = store.loadAll())
@@ -178,6 +199,7 @@ class AndroidAppController(context: Context) {
                     it.copy(
                         transcripts = emptyList(),
                         recentAudioRemainingMillis = emptyMap(),
+                        pendingTranslationSegmentIds = emptySet(),
                         status = "Transcript history cleared.",
                     )
                 }
@@ -188,8 +210,27 @@ class AndroidAppController(context: Context) {
                 mutableState.value = mutableState.value.copy(status = "Will detect language on the next speech.")
             }
             is LiveTransCommand.CorrectTranscript -> scope.launch {
-                transcriptCorrection.correct(command.segmentId, command.languageTag, mutableState)
+                transcriptCorrection.correct(
+                    command.segmentId,
+                    command.languageTag,
+                    mutableState,
+                    transcriptTranslator::queue,
+                )
             }
+            is LiveTransCommand.SetTranslationTarget -> {
+                val languageIsSupported =
+                    command.languageTag == null || TRANSLATION_TARGET_LANGUAGES.any { it.tag == command.languageTag }
+                require(languageIsSupported)
+                appContext.getSharedPreferences(SETTINGS_PREFERENCES, Context.MODE_PRIVATE).edit {
+                    if (command.languageTag == null) {
+                        remove(TRANSLATION_TARGET_KEY)
+                    } else {
+                        putString(TRANSLATION_TARGET_KEY, command.languageTag)
+                    }
+                }
+                mutableState.update { it.copy(targetLanguageTag = command.languageTag) }
+            }
+            LiveTransCommand.DownloadTranslationModel -> translationModelInstaller.download()
         }
     }
 
@@ -197,6 +238,7 @@ class AndroidAppController(context: Context) {
     fun close() {
         scope.coroutineContext[Job]?.invokeOnCompletion {
             engine.close()
+            transcriptTranslator.close()
             store.close()
         }
         recentAudio.clear()
@@ -216,6 +258,7 @@ class AndroidAppController(context: Context) {
                                     recentAudioRemainingMillis = recentAudio.remainingMillisBySegment(),
                                 )
                             }
+                            transcriptTranslator.queue(segment)
                             if (audioExpiryJob?.isActive != true) {
                                 audioExpiryJob = scope.launch {
                                     while (isActive) {

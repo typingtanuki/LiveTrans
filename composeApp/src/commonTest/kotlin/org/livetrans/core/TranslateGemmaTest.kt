@@ -1,0 +1,48 @@
+package org.livetrans.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class TranslateGemmaTest {
+    @Test
+    fun translatesOnlySupportedLanguagePairsThatDiffer() {
+        assertTrue(shouldTranslate("fr", "en"))
+        assertTrue(shouldTranslate("zh-Hant", "en"))
+        assertFalse(shouldTranslate("en", "en"))
+        assertFalse(shouldTranslate("ku-Kurmanji", "en"))
+        assertFalse(shouldTranslate("fr", "ku"))
+    }
+
+    @Test
+    fun targetLanguagesAreUniqueAlphabeticalAndModelSupported() {
+        val tags = TRANSLATION_TARGET_LANGUAGES.map(TranslationLanguage::tag)
+        assertEquals(tags.size, tags.distinct().size)
+        assertEquals(
+            TRANSLATION_TARGET_LANGUAGES.map { it.name.lowercase() }.sorted(),
+            TRANSLATION_TARGET_LANGUAGES.map { it.name.lowercase() },
+        )
+        assertTrue("en" in tags)
+        assertTrue("fr" in tags)
+    }
+
+    @Test
+    fun buildsLiteRtPromptAndExportsBothTranscriptTexts() {
+        assertEquals(
+            "<src>fr</src><dst>en</dst><text>Bonjour</text>",
+            translateGemmaPrompt("fr-FR", "en", "Bonjour"),
+        )
+        val segment = TranscriptSegment(
+            id = "segment-1",
+            languageTag = "fr",
+            text = "Bonjour",
+            startedAtMillis = 10,
+            endedAtMillis = 20,
+            translationText = "Hello",
+            translationLanguageTag = "en",
+        )
+        assertEquals("Bonjour\n\nEnglish: Hello", segment.exportText())
+        assertEquals("Bonjour", segment.copy(translationText = null).exportText())
+    }
+}

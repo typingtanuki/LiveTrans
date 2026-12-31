@@ -7,12 +7,14 @@ import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val DATABASE_VERSION = 1
+private const val DATABASE_VERSION = 2
 private const val ID_COLUMN = 0
 private const val LANGUAGE_COLUMN = 1
 private const val TEXT_COLUMN = 2
 private const val STARTED_AT_COLUMN = 3
 private const val ENDED_AT_COLUMN = 4
+private const val TRANSLATION_COLUMN = 5
+private const val TRANSLATION_LANGUAGE_COLUMN = 6
 
 class AndroidTranscriptStore(context: Context) :
     SQLiteOpenHelper(context, "transcripts.db", null, DATABASE_VERSION),
@@ -21,12 +23,18 @@ class AndroidTranscriptStore(context: Context) :
         database.execSQL(
             "CREATE TABLE transcript_segments (" +
                 "id TEXT PRIMARY KEY NOT NULL, language_tag TEXT NOT NULL, text TEXT NOT NULL, " +
-                "started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL)",
+                "started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, " +
+                "translation_text TEXT, translation_language_tag TEXT)",
         )
         database.execSQL("CREATE INDEX transcript_segments_started_at ON transcript_segments(started_at)")
     }
 
-    override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            database.execSQL("ALTER TABLE transcript_segments ADD COLUMN translation_text TEXT")
+            database.execSQL("ALTER TABLE transcript_segments ADD COLUMN translation_language_tag TEXT")
+        }
+    }
 
     override suspend fun append(segment: TranscriptSegment) = withContext(Dispatchers.IO) {
         val values = ContentValues().apply {
@@ -35,6 +43,8 @@ class AndroidTranscriptStore(context: Context) :
             put("text", segment.text)
             put("started_at", segment.startedAtMillis)
             put("ended_at", segment.endedAtMillis)
+            put("translation_text", segment.translationText)
+            put("translation_language_tag", segment.translationLanguageTag)
         }
         writableDatabase.insertOrThrow("transcript_segments", null, values)
         Unit
@@ -47,6 +57,8 @@ class AndroidTranscriptStore(context: Context) :
             put("text", segment.text)
             put("started_at", segment.startedAtMillis)
             put("ended_at", segment.endedAtMillis)
+            put("translation_text", segment.translationText)
+            put("translation_language_tag", segment.translationLanguageTag)
         }
         writableDatabase.update("transcript_segments", values, "id = ?", arrayOf(segment.id)) > 0
     }
@@ -54,7 +66,15 @@ class AndroidTranscriptStore(context: Context) :
     suspend fun loadAll(): List<TranscriptSegment> = withContext(Dispatchers.IO) {
         readableDatabase.query(
             "transcript_segments",
-            arrayOf("id", "language_tag", "text", "started_at", "ended_at"),
+            arrayOf(
+                "id",
+                "language_tag",
+                "text",
+                "started_at",
+                "ended_at",
+                "translation_text",
+                "translation_language_tag",
+            ),
             null,
             null,
             null,
@@ -70,6 +90,8 @@ class AndroidTranscriptStore(context: Context) :
                             text = cursor.getString(TEXT_COLUMN),
                             startedAtMillis = cursor.getLong(STARTED_AT_COLUMN),
                             endedAtMillis = cursor.getLong(ENDED_AT_COLUMN),
+                            translationText = cursor.getString(TRANSLATION_COLUMN),
+                            translationLanguageTag = cursor.getString(TRANSLATION_LANGUAGE_COLUMN),
                         ),
                     )
                 }

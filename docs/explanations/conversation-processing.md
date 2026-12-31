@@ -2,9 +2,9 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 9
+revision: 10
 trailingNewlines: 0
-description: "Explains sorted language model entries, five-second detection resets, transcript language correction, and the two-minute RAM-only audio cache."
+description: "Explains local ASR, transcript correction, optional on-device TranslateGemma translation, model storage, and privacy boundaries."
 quadrant: explanation
 ---
 
@@ -14,7 +14,7 @@ quadrant: explanation
 
 ## Audio and detection
 
-Android captures mono PCM16 at 16 kHz and converts one-second windows to float audio. Silero VAD filters windows without speech. The Android engine uses the pinned tinyasr/tinylid native library through JNI; speech recognition itself has no network dependency. Model downloads use HTTPS from the pinned upstream revision and are stored under the application private `filesDir/speech-models` directory.
+Android captures mono PCM16 at 16 kHz and converts one-second windows to float audio. Silero VAD filters windows without speech. The Android engine uses the pinned tinyasr/tinylid native library through JNI; speech recognition itself has no network dependency. ASR model downloads use HTTPS from the pinned upstream revision and are stored under the application private `filesDir/speech-models` directory.
 
 Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings has a language text filter and displays one alphabetically sorted entry per supported language. Each entry shows its package alternatives as `A (also B, C)` and has its own download button targeting the package that supports that language. In-flight package downloads replace each corresponding button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
 
@@ -24,14 +24,22 @@ The installed model catalog supplies language candidates to tinylid. At the star
 
 `ConversationProcessor` serializes recognition calls and tracks monotonic elapsed time separately from wall-clock transcript timestamps. A gap strictly greater than 5,000 milliseconds clears the active language; the next speech window starts a new detection pass. A gap of exactly 5,000 milliseconds does not reset detection. The recording UI counts down the remaining silence time while a language is active. Force redetection clears the current language immediately so the next speech window is detected again. Stop and capture failure reset the processor.
 
-For successful transcript segments, the matching audio window is quantized to mono PCM16 and copied into an in-memory cache for 120 seconds. The transcript card shows the remaining retention time and permits re-transcribing that segment in another installed language. A successful correction updates only that segment text and language in SQLite while retaining its original timestamps. Cache entries expire by monotonic time; audio is never persisted and is cleared when the controller closes or history is cleared.
+For successful transcript segments, the matching audio window is quantized to mono PCM16 and copied into an in-memory cache for 120 seconds. The transcript card shows the remaining retention time and permits re-transcribing that segment in another installed language. A successful correction updates that segment text and language in SQLite while retaining its original timestamps. Any prior translation is cleared and eligible corrected text is queued for translation again. Cache entries expire by monotonic time; audio is never persisted and is cleared when the controller closes or history is cleared.
+
+## Targeted local translation
+
+Settings persists an optional target language in app-private preferences. The target menu is limited to language codes supported by the app's TranslateGemma configuration. A segment is translated only when source and target differ and the source code is supported. Unsupported source languages and same-language segments keep their original text without a translation.
+
+TranslateGemma is opt-in: after choosing a target, the user explicitly downloads a pinned, approximately 2 GB INT4 `.litertlm` conversion. The artifact comes from `barakplasma/translategemma-4b-it-android-task-quantized` at revision `a45b06a66177e5cbc6d95babe2f89c1df75c0219`; installation verifies the expected 2,011,201,536-byte size and SHA-256 `94d2edceddeefe94aeb81fa3446f0b392c91e62f187392e049d4f74b2bb2315b` before an atomic move into app-private storage. Partial downloads are deleted on failure. The Android app uses LiteRT-LM with its CPU backend; transcript text is passed only to the local runtime, never to a network service.
+
+The downloaded file is a third-party Android conversion of Google's TranslateGemma 4B model. Its weights are subject to Google's Gemma Terms of Use; the conversion scripts are Apache-2.0. The model card reports about 6 GB free RAM and 2 GB storage for INT4, so running it alongside ASR can exceed a device's available memory. Translation runs serially off the capture path. Original text is saved and displayed immediately; once translation succeeds, the translation and target tag are saved in SQLite and shown beneath the original. Copy/share actions include both texts. Changing the target affects new translation requests; existing translations retain their recorded target tag.
 
 ## Local transcript data
 
-Non-empty segments are appended to the app private SQLite database. The UI lists stored segments and exposes Android clipboard and share-sheet actions. Clearing history deletes the stored rows and clears the recent-audio cache. Audio and transcript text are not uploaded; network access is used only to fetch optional language and foundational VAD/LID model files.
+Non-empty original segments and optional translations are stored in the app-private SQLite database. Schema version 2 adds nullable translation text and target-language columns while preserving prior transcript rows. The UI lists stored segments and exposes Android clipboard and share-sheet actions. Clearing history deletes transcript rows and clears the recent-audio cache. Audio and transcript text are not uploaded; network access is used only to fetch optional ASR, VAD/LID, and the explicitly requested translation model.
 
 ## Upstream license and attribution
 
-The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). Verify those notices whenever changing the pinned revision.
+The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). TranslateGemma model weights are governed by Google's Gemma Terms of Use; the Android conversion scripts are Apache-2.0. Verify those notices whenever changing a pinned revision or artifact.
 
-Shared tests cover language selection, empty transcript handling, store append behavior, the exact five-second reset edge, model-language labels, alphabetized language entry/filter behavior, and recent-audio expiration.
+Shared tests cover language selection, empty transcript handling, store append behavior, the exact five-second reset edge, model-language labels, alphabetized language entry/filter behavior, translation language matching and prompt formatting, and recent-audio expiration.

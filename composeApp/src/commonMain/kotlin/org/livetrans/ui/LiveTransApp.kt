@@ -35,6 +35,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import org.livetrans.core.TranscriptSegment
+import org.livetrans.core.exportText
+import org.livetrans.core.translationLanguageName
 
 private const val BLUE_700 = 0xFF1565C0
 private const val BLUE_900 = 0xFF0D47A1
@@ -85,6 +87,11 @@ data class LiveTransState(
     val languageSwitchRemainingMillis: Long? = null,
     val recentAudioRemainingMillis: Map<String, Long> = emptyMap(),
     val correctingSegmentIds: Set<String> = emptySet(),
+    val targetLanguageTag: String? = null,
+    val translationModelInstalled: Boolean = false,
+    val translationModelDownloading: Boolean = false,
+    val translationModelDownloadProgress: Float? = null,
+    val pendingTranslationSegmentIds: Set<String> = emptySet(),
 )
 
 sealed interface LiveTransCommand {
@@ -94,6 +101,8 @@ sealed interface LiveTransCommand {
     data object ClearHistory : LiveTransCommand
     data class FilterLanguages(val query: String) : LiveTransCommand
     data class CorrectTranscript(val segmentId: String, val languageTag: String) : LiveTransCommand
+    data class SetTranslationTarget(val languageTag: String?) : LiveTransCommand
+    data object DownloadTranslationModel : LiveTransCommand
 }
 
 data class LiveTransActions(
@@ -104,6 +113,12 @@ data class LiveTransActions(
     val shareText: (String) -> Unit,
     val clearTranscripts: () -> Unit,
     val dispatch: (LiveTransCommand) -> Unit,
+)
+
+private data class TranscriptCardStatus(
+    val retainedMillis: Long?,
+    val isCorrecting: Boolean,
+    val isTranslationPending: Boolean,
 )
 
 @Composable
@@ -215,8 +230,11 @@ private fun ColumnScope.TranscriptList(state: LiveTransState, actions: LiveTrans
         items(state.transcripts, key = TranscriptSegment::id) { segment ->
             TranscriptCard(
                 segment = segment,
-                retainedMillis = state.recentAudioRemainingMillis[segment.id],
-                isCorrecting = segment.id in state.correctingSegmentIds,
+                status = TranscriptCardStatus(
+                    retainedMillis = state.recentAudioRemainingMillis[segment.id],
+                    isCorrecting = segment.id in state.correctingSegmentIds,
+                    isTranslationPending = segment.id in state.pendingTranslationSegmentIds,
+                ),
                 languageChoices = languageChoices,
                 actions = actions,
             )
@@ -227,8 +245,7 @@ private fun ColumnScope.TranscriptList(state: LiveTransState, actions: LiveTrans
 @Composable
 private fun TranscriptCard(
     segment: TranscriptSegment,
-    retainedMillis: Long?,
-    isCorrecting: Boolean,
+    status: TranscriptCardStatus,
     languageChoices: List<ModelLanguageEntry>,
     actions: LiveTransActions,
 ) {
@@ -236,18 +253,28 @@ private fun TranscriptCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(segment.languageTag, style = MaterialTheme.typography.labelMedium)
             Text(segment.text)
-            if (retainedMillis != null) {
+            val translation = segment.translationText?.takeIf(String::isNotBlank)
+            if (translation != null) {
+                Text(
+                    "${translationLanguageName(segment.translationLanguageTag ?: "Translation")}: $translation",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            } else if (status.isTranslationPending) {
+                Text("Translating…", style = MaterialTheme.typography.bodySmall)
+            }
+            if (status.retainedMillis != null) {
                 TranscriptCorrectionControls(
                     segment = segment,
-                    remainingMillis = retainedMillis,
-                    isCorrecting = isCorrecting,
+                    remainingMillis = status.retainedMillis,
+                    isCorrecting = status.isCorrecting,
                     languageChoices = languageChoices,
                     actions = actions,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { actions.copyText(segment.text) }) { Text("Copy") }
-                OutlinedButton(onClick = { actions.shareText(segment.text) }) { Text("Share") }
+                OutlinedButton(onClick = { actions.copyText(segment.exportText()) }) { Text("Copy") }
+                OutlinedButton(onClick = { actions.shareText(segment.exportText()) }) { Text("Share") }
             }
         }
     }

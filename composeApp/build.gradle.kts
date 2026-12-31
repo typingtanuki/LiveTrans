@@ -20,6 +20,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.activity.compose)
+            implementation(libs.litertlm.android)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -45,6 +46,7 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        baseline = file("lint-baseline.xml")
     }
 }
 

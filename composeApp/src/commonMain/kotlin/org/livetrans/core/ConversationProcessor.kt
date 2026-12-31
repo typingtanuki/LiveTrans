@@ -12,6 +12,8 @@ data class TranscriptSegment(
     val text: String,
     val startedAtMillis: Long,
     val endedAtMillis: Long,
+    val translationText: String? = null,
+    val translationLanguageTag: String? = null,
 )
 data class ConversationStatus(
     val languageTag: String?,

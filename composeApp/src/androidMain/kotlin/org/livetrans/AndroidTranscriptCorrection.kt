@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.update
 import org.livetrans.core.AndroidTranscriptStore
 import org.livetrans.core.AndroidTinyAsrEngine
 import org.livetrans.core.RecentAudioBuffer
+import org.livetrans.core.TranscriptSegment
 import org.livetrans.ui.LiveTransState
 
 internal class AndroidTranscriptCorrection(
@@ -18,6 +19,7 @@ internal class AndroidTranscriptCorrection(
         segmentId: String,
         languageTag: String,
         state: MutableStateFlow<LiveTransState>,
+        onCorrected: (TranscriptSegment) -> Unit,
     ) {
         val segment = state.value.transcripts.firstOrNull { it.id == segmentId } ?: return
         val audio = recentAudio.audioFor(segmentId)
@@ -37,7 +39,12 @@ internal class AndroidTranscriptCorrection(
             if (correctedText.isBlank()) {
                 state.update { it.copy(status = "No speech was recognized in that language.") }
             } else {
-                val corrected = segment.copy(languageTag = languageTag, text = correctedText)
+                val corrected = segment.copy(
+                    languageTag = languageTag,
+                    text = correctedText,
+                    translationText = null,
+                    translationLanguageTag = null,
+                )
                 if (store.update(corrected)) {
                     state.update { current ->
                         current.copy(
@@ -47,6 +54,7 @@ internal class AndroidTranscriptCorrection(
                             status = "Transcript language changed to $languageTag.",
                         )
                     }
+                    onCorrected(corrected)
                 }
             }
         } catch (cancelled: CancellationException) {

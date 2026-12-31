@@ -1,6 +1,8 @@
 package org.livetrans.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,16 +14,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import org.livetrans.core.TRANSLATION_TARGET_LANGUAGES
+import org.livetrans.core.translationLanguageName
 
 private const val SPINNER_SIZE_DP = 20
 private const val SPINNER_STROKE_DP = 2
+private const val PROGRESS_PERCENT_MULTIPLIER = 100
 
 data class ModelLanguageEntry(
     val id: String,
@@ -73,6 +85,7 @@ fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
                 Text("Done")
             }
         }
+        TranslationSettings(state, actions)
         Text("Language models", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = state.languageFilter,
@@ -89,6 +102,95 @@ fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
             Text("No languages match this filter.")
         } else {
             ModelList(visibleLanguages, actions)
+        }
+    }
+}
+
+@Composable
+private fun TranslationSettings(state: LiveTransState, actions: LiveTransActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Live translation", style = MaterialTheme.typography.titleMedium)
+        TargetLanguagePicker(state, actions)
+        TranslationModelControls(state, actions)
+    }
+}
+
+@Composable
+private fun TargetLanguagePicker(state: LiveTransState, actions: LiveTransActions) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { menuExpanded = true }) {
+            Text("Target language: ${state.targetLanguageTag?.let(::translationLanguageName) ?: "Off"}")
+        }
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Off") },
+                onClick = {
+                    menuExpanded = false
+                    actions.dispatch(LiveTransCommand.SetTranslationTarget(null))
+                },
+            )
+            TRANSLATION_TARGET_LANGUAGES.forEach { language ->
+                DropdownMenuItem(
+                    text = { Text(language.name) },
+                    onClick = {
+                        menuExpanded = false
+                        actions.dispatch(LiveTransCommand.SetTranslationTarget(language.tag))
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranslationModelControls(state: LiveTransState, actions: LiveTransActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "TranslateGemma 4B runs on-device. INT4 needs about 2 GB storage and roughly 6 GB free RAM.",
+        )
+        Text(
+            "Unsupported source languages and matching source/target languages remain untranslated.",
+        )
+        Text(
+            "Third-party Android conversion of Google's TranslateGemma 4B. Transcript text stays on-device.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        val uriHandler = LocalUriHandler.current
+        Text(
+            "Model card and Gemma terms",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.clickable {
+                uriHandler.openUri("https://huggingface.co/barakplasma/translategemma-4b-it-android-task-quantized")
+            },
+        )
+        TranslationModelStatus(state, actions)
+    }
+}
+
+@Composable
+private fun TranslationModelStatus(state: LiveTransState, actions: LiveTransActions) {
+    if (state.targetLanguageTag == null) return
+    when {
+        state.translationModelInstalled -> Text("Translation model ready for offline use.")
+        state.translationModelDownloading -> {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(SPINNER_SIZE_DP.dp),
+                    strokeWidth = SPINNER_STROKE_DP.dp,
+                )
+                Text(
+                    state.translationModelDownloadProgress?.let {
+                        "Downloading ${(it * PROGRESS_PERCENT_MULTIPLIER).toInt()}%"
+                    } ?: "Downloading TranslateGemma 4B…",
+                )
+            }
+        }
+        else -> {
+            Button(onClick = { actions.dispatch(LiveTransCommand.DownloadTranslationModel) }) {
+                Text("Download TranslateGemma 4B (~2 GB)")
+            }
         }
     }
 }
