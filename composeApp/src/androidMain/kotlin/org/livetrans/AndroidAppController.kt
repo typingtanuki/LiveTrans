@@ -29,6 +29,7 @@ import org.livetrans.ui.LiveTransState
 import org.livetrans.ui.ModelOption
 
 private const val SESSION_STATUS_REFRESH_MILLIS = 250L
+private const val NO_MODELS_STATUS = "Download one or more language packages to begin."
 
 class AndroidAppController(context: Context) {
     private val appContext = context.applicationContext
@@ -48,7 +49,7 @@ class AndroidAppController(context: Context) {
             },
             transcripts = emptyList(),
             isRecording = false,
-            status = "Download one or more language packages to begin.",
+            status = NO_MODELS_STATUS,
         ),
     )
     val state: StateFlow<LiveTransState> = mutableState.asStateFlow()
@@ -230,15 +231,21 @@ class AndroidAppController(context: Context) {
 
     private suspend fun refreshModels() {
         val installedIds = repository.installedModels().mapTo(mutableSetOf()) { it.id }
-        mutableState.value = mutableState.value.copy(
+        val currentState = mutableState.value
+        mutableState.value = currentState.copy(
             models = ASR_MODEL_CATALOG.map { model ->
                 ModelOption(
                     model.id,
                     model.displayName,
                     model.languageChoices,
                     model.id in installedIds,
-                    mutableState.value.models.firstOrNull { it.id == model.id }?.isDownloading == true,
+                    currentState.models.firstOrNull { it.id == model.id }?.isDownloading == true,
                 )
+            },
+            status = if (currentState.status == NO_MODELS_STATUS && installedIds.isNotEmpty()) {
+                "Ready to transcribe."
+            } else {
+                currentState.status
             },
         )
     }
