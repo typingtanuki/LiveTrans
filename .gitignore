@@ -5,3 +5,4 @@ local.properties
 *.iml
 /native/tinyasr-jni/target/
 .source-wiki/.dolt/sql-server.info
+.metafac
