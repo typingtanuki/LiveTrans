@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 class ModelSettingsFilterTest {
     @Test
-    fun filterMatchesAnySupportedLanguageCaseInsensitively() {
+    fun expandsAndSortsEntriesByLanguageWhileKeepingPackageTargets() {
         val englishPackage = ModelOption(
             id = "en-es",
             name = "English, Spanish",
@@ -18,10 +18,37 @@ class ModelSettingsFilterTest {
             languages = listOf("French (also German)", "German (also French)"),
             installed = true,
         )
-        val models = listOf(englishPackage, frenchPackage)
 
-        assertEquals(listOf(englishPackage), filterModelsByLanguage(models, "sPaNiSh"))
-        assertEquals(models, filterModelsByLanguage(models, " "))
-        assertEquals(emptyList(), filterModelsByLanguage(models, "Arabic"))
+        val entries = modelLanguageEntries(listOf(englishPackage, frenchPackage))
+
+        assertEquals(
+            listOf(
+                "English (also Spanish)",
+                "French (also German)",
+                "German (also French)",
+                "Spanish (also English)",
+            ),
+            entries.map(ModelLanguageEntry::language),
+        )
+        assertEquals(listOf("en-es", "fr-de", "fr-de", "en-es"), entries.map(ModelLanguageEntry::modelId))
+        assertEquals(listOf(false, true, true, false), entries.map(ModelLanguageEntry::installed))
+    }
+
+    @Test
+    fun languageFilterMatchesSingleEntriesCaseInsensitively() {
+        val entries = modelLanguageEntries(
+            listOf(
+                ModelOption(
+                    id = "en-es",
+                    name = "English, Spanish",
+                    languages = listOf("English (also Spanish)", "Spanish (also English)"),
+                    installed = false,
+                ),
+            ),
+        )
+
+        assertEquals(listOf("Spanish (also English)"), filterLanguageEntries(entries, "sPaNiSh").map { it.language })
+        assertEquals(entries, filterLanguageEntries(entries, " "))
+        assertEquals(emptyList(), filterLanguageEntries(entries, "Arabic"))
     }
 }

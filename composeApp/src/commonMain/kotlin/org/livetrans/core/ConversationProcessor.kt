@@ -29,7 +29,7 @@ interface TranscriptStore {
 }
 
 /**
- * A pause strictly longer than ten seconds ends the current language run. The next speech window is
+ * A pause strictly longer than five seconds ends the current language run. The next speech window is
  * detected from scratch; silence and empty recognition results never create transcript entries.
  */
 class ConversationProcessor(

@@ -23,11 +23,35 @@ import androidx.compose.ui.unit.dp
 private const val SPINNER_SIZE_DP = 20
 private const val SPINNER_STROKE_DP = 2
 
-fun filterModelsByLanguage(models: List<ModelOption>, query: String): List<ModelOption> {
-    if (query.isBlank()) return models
-    return models.filter { model ->
-        model.languages.any { language -> language.contains(query, ignoreCase = true) }
-    }
+data class ModelLanguageEntry(
+    val id: String,
+    val modelId: String,
+    val language: String,
+    val searchName: String,
+    val installed: Boolean,
+    val isDownloading: Boolean,
+)
+
+fun modelLanguageEntries(models: List<ModelOption>): List<ModelLanguageEntry> =
+    models.flatMap { model ->
+        model.languages.mapIndexed { index, language ->
+            ModelLanguageEntry(
+                id = "${model.id}:$index",
+                modelId = model.id,
+                language = language,
+                searchName = language.substringBefore(" (also "),
+                installed = model.installed,
+                isDownloading = model.isDownloading,
+            )
+        }
+    }.sortedWith(compareBy<ModelLanguageEntry> { it.language.lowercase() }.thenBy { it.modelId })
+
+fun filterLanguageEntries(
+    entries: List<ModelLanguageEntry>,
+    query: String,
+): List<ModelLanguageEntry> {
+    if (query.isBlank()) return entries
+    return entries.filter { entry -> entry.searchName.contains(query, ignoreCase = true) }
 }
 
 @Composable
@@ -50,40 +74,43 @@ fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
             label = { Text("Filter languages") },
             singleLine = true,
         )
-        val visibleModels = filterModelsByLanguage(state.models, state.languageFilter)
-        if (visibleModels.isEmpty()) {
+        val visibleLanguages = filterLanguageEntries(
+            modelLanguageEntries(state.models),
+            state.languageFilter,
+        )
+        if (visibleLanguages.isEmpty()) {
             Text("No languages match this filter.")
         } else {
-            ModelList(visibleModels, actions)
+            ModelList(visibleLanguages, actions)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.ModelList(models: List<ModelOption>, actions: LiveTransActions) {
+private fun ColumnScope.ModelList(entries: List<ModelLanguageEntry>, actions: LiveTransActions) {
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(models, key = ModelOption::id) { model -> ModelRow(model, actions) }
+        items(entries, key = ModelLanguageEntry::id) { entry -> ModelRow(entry, actions) }
     }
 }
 
 @Composable
-private fun ModelRow(model: ModelOption, actions: LiveTransActions) {
+private fun ModelRow(entry: ModelLanguageEntry, actions: LiveTransActions) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(model.languages.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
-            Text(if (model.installed) "Available offline" else "Download for offline use")
+            Text(entry.language, style = MaterialTheme.typography.bodyMedium)
+            Text(if (entry.installed) "Available offline" else "Download for offline use")
         }
-        if (model.installed) {
-            OutlinedButton(onClick = { actions.removeModel(model.id) }) { Text("Remove") }
+        if (entry.installed) {
+            OutlinedButton(onClick = { actions.removeModel(entry.modelId) }) { Text("Remove") }
         } else {
             Button(
-                onClick = { actions.installModel(model.id) },
-                enabled = !model.isDownloading,
+                onClick = { actions.installModel(entry.modelId) },
+                enabled = !entry.isDownloading,
             ) {
-                if (model.isDownloading) {
+                if (entry.isDownloading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(SPINNER_SIZE_DP.dp),
                         color = MaterialTheme.colorScheme.onPrimary,

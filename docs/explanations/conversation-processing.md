@@ -2,7 +2,7 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 5
+revision: 6
 trailingNewlines: 0
 description: "Explains on-device ASR model management, tinylid/tinyasr integration, five-second language resets, countdown controls, and local transcript storage."
 quadrant: explanation
@@ -16,7 +16,7 @@ quadrant: explanation
 
 Android captures mono PCM16 at 16 kHz and converts one-second windows to float audio. Silero VAD filters windows without speech. The Android engine uses the pinned tinyasr/tinylid native library through JNI; speech recognition itself has no network dependency. Model downloads use HTTPS from the pinned upstream revision and are stored under the application private `filesDir/speech-models` directory.
 
-Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings has a language text filter, shows every language in a multi-language package as `A (also B, C)` and so on, and replaces an active download button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
+Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings has a language text filter and displays one alphabetically sorted entry per supported language. Each entry shows its package alternatives as `A (also B, C)` and has its own download button targeting the package that supports that language. In-flight package downloads replace each corresponding button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
 
 The installed model catalog supplies language candidates to tinylid. At the start of a speaker-language run, the detector selects one installed language, then tinyasr transcribes subsequent speech windows for that language. Only one ASR model remains resident at a time. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language, that window is skipped.
 
