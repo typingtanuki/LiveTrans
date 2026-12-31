@@ -9,6 +9,10 @@ Android-first Kotlin Multiplatform app for local, multilingual conversation tran
 - Local SQLite transcript history with Android copy and share actions.
 - No audio or transcript upload. Internet access is used only for model downloads.
 
+## Model notices
+
+The pinned tinyasr code and model files are Apache-2.0. Upstream notes that training data is primarily YODAS v3 (CC BY 3.0) and the VAD component is Silero VAD (MIT). This app downloads model assets from the pinned [tinyasr revision](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84); see its [license and attribution](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84#license).
+
 ## Build and verify
 
 Requirements: JDK 21, Android SDK platform 37, build-tools 37.0.0, NDK 30.0.16248370, Cargo, and Rust stable with `aarch64-linux-android` and `x86_64-linux-android` targets. Set `ANDROID_HOME` or `ANDROID_SDK_ROOT`.

@@ -2,7 +2,7 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 2
+revision: 3
 trailingNewlines: 0
 description: "Explains on-device model downloads, tinylid detection, tinyasr transcription, ten-second speaker-language boundaries, and local transcript storage."
 quadrant: explanation
@@ -26,4 +26,8 @@ The installed model catalog supplies the language candidates to tinylid. At the 
 
 Non-empty segments are appended to the app private SQLite database. The UI lists stored segments and exposes Android clipboard and share-sheet actions. Clearing history deletes the stored rows. Audio and transcript text are not uploaded; network access is used only to fetch optional language and foundational VAD/LID model files.
 
-Shared tests cover language selection, empty transcript handling, persistence boundaries, and the exact ten-second reset edge.
+## Upstream license and attribution
+
+The pinned tinyasr revision licenses its code and model files under Apache-2.0. Its README attributes model training primarily to YODAS v3 (CC BY 3.0) and the VAD component to Silero VAD (MIT). Verify those notices whenever changing the pinned revision.
+
+Shared tests cover language selection, empty transcript handling, store append behavior, and the exact ten-second reset edge.
