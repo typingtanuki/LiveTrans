@@ -2,13 +2,14 @@
 
 id: "conversation-processing"
 title: "Conversation processing and language boundaries"
-revision: 15
+revision: 16
 trailingNewlines: 0
-description: "Explains local ASR, transcript layout and correction timing, resumable downloads, and on-device Hy-MT2 translation."
+description: "Document per-window language detection and uncertain-result fallback."
 quadrant: explanation
 ---
 
 # Conversation processing and language boundaries
+
 
 # Conversation processing and language boundaries
 
@@ -18,7 +19,7 @@ Android captures mono PCM16 at 16 kHz and converts one-second windows to float a
 
 Language-model management is behind the gear-button Settings screen. The main screen offers a download prompt only when no ASR package is installed. Settings initially shows installed per-language entries and an “Add more language models” button that expands the full catalog; the language filter searches the currently visible list. If a partial ASR download exists, the button also indicates that interrupted downloads can be resumed. Each entry shows its package alternatives as `A (also B, C)` and has its own download button targeting the package that supports that language. Interrupted entries show a Resume action. In-flight package downloads replace each corresponding button with a circular progress indicator. The app theme uses blue light/dark palettes and follows the system dark-mode setting.
 
-The installed model catalog supplies language candidates to tinylid. At the start of a speaker-language run, the detector selects one installed language, then tinyasr transcribes subsequent speech windows for that language. Only one ASR model remains resident at a time. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language, that window is skipped.
+The installed model catalog supplies language candidates to tinylid. tinylid checks every speech window before transcription, so the active language can change between sentence segments. A valid installed-language result is used immediately; a null or unsupported result keeps the last active language. Only one ASR model remains resident at a time. Native `Session` instances are finalized for each captured speech window. If detection cannot choose an installed language and no language is active, the window is skipped.
 
 ## Pause boundary and correction
 

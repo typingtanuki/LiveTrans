@@ -31,8 +31,9 @@ interface TranscriptStore {
 }
 
 /**
- * A pause strictly longer than five seconds ends the current language run. The next speech window is
- * detected from scratch; silence and empty recognition results never create transcript entries.
+ * Every speech window is checked for language. An uncertain or unsupported result keeps the
+ * current language; a pause strictly longer than five seconds clears that context for redetection.
+ * Silence and empty recognition results never create transcript entries.
  */
 class ConversationProcessor(
     private val engine: LocalSpeechEngine,
@@ -58,9 +59,9 @@ class ConversationProcessor(
             lastSpeechAtMillis = null
         }
 
-        val language = currentLanguage
-            ?: engine.detectLanguage(audio, installedLanguageTags)?.takeIf(installedLanguageTags::contains)
-            ?: return@withLock null
+        val detectedLanguage = engine.detectLanguage(audio, installedLanguageTags)
+            ?.takeIf(installedLanguageTags::contains)
+        val language = detectedLanguage ?: currentLanguage ?: return@withLock null
         currentLanguage = language
         lastSpeechAtMillis = currentTime
 

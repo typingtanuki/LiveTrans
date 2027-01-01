@@ -37,14 +37,56 @@ class ConversationProcessorTest {
         processor.processSpeech(floatArrayOf(0.1f))
         now += SPEAKER_PAUSE_MILLIS
         processor.processSpeech(floatArrayOf(0.1f))
-        assertEquals(listOf("en"), detections)
+        assertEquals(listOf("en", "en"), detections)
 
         now += SPEAKER_PAUSE_MILLIS + 1
         nextLanguage = "fr"
         val nextSpeaker = processor.processSpeech(floatArrayOf(0.1f))
         assertEquals("fr", nextSpeaker?.languageTag)
-        assertEquals(listOf("en", "fr"), detections)
+        assertEquals(listOf("en", "en", "fr"), detections)
         assertEquals(3, stored.size)
+    }
+
+    @Test
+    fun detectsEverySegmentAndKeepsLastLanguageWhenDetectionIsUncertain() = runTest {
+        var now = 1_000L
+        var nextLanguage: String? = "en"
+        val detections = mutableListOf<String?>()
+        val transcribedLanguages = mutableListOf<String>()
+        val engine = object : LocalSpeechEngine {
+            override suspend fun detectLanguage(audio: FloatArray, installedLanguageTags: Set<String>): String? {
+                detections += nextLanguage
+                return nextLanguage
+            }
+
+            override suspend fun transcribe(audio: FloatArray, languageTag: String): String {
+                transcribedLanguages += languageTag
+                return "speech"
+            }
+        }
+        val processor = ConversationProcessor(
+            engine = engine,
+            store = object : TranscriptStore {
+                override suspend fun append(segment: TranscriptSegment) = Unit
+            },
+            installedLanguageTags = setOf("en", "fr"),
+            nowMillis = { now },
+            newId = { "id" },
+        )
+
+        assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        nextLanguage = null
+        now += 1_000
+        assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        nextLanguage = "fr"
+        now += 1_000
+        assertEquals("fr", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        nextLanguage = "de"
+        now += 1_000
+        assertEquals("fr", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+
+        assertEquals(listOf("en", null, "fr", "de"), detections)
+        assertEquals(listOf("en", "en", "fr", "fr"), transcribedLanguages)
     }
 
     @Test
