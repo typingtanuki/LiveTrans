@@ -1,5 +1,7 @@
 # LiveTrans
 
+<img src="assets/livetrans-logo.png" alt="Blue and teal speech bubbles with audio bars and transcript lines." width="180">
+
 **Live transcription and translation for multilingual conversations, even offline.**
 
 LiveTrans is an Android app for following multilingual conversations and presentations. It detects the spoken language from installed speech models, shows the original transcript, and can translate each segment into a selected target language. Speech recognition and translation run on the device. Download the models you need first; after setup, LiveTrans does not need a network connection or send speech or transcript text to a server.
