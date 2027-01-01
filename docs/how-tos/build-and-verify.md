@@ -2,13 +2,14 @@
 
 id: "build-and-verify"
 title: "Build and verify the Android app"
-revision: 9
+revision: 10
 trailingNewlines: 0
-description: "Documents local and CI checks, pinned translation model compatibility, lint baseline, and device-test limits."
+description: "Documents local checks, the manual APK artifact workflow, and its versioned Metafac factory."
 quadrant: how_to
 ---
 
 # Build and verify the Android app
+
 
 # Build and verify the Android app
 
@@ -29,6 +30,18 @@ Android unit tests cover the shared pause-boundary processor, model-catalog inva
 
 These checks do not exercise a physical microphone or decode a real utterance with downloaded weights. They also do not validate loading the Hy-MT2 artifact or its GPU backend; perform that smoke test on a connected Android device.
 
+## Build and retrieve a debug APK
+
+The manual `Build debug APK` workflow in `.github/workflows/build-apk.yml` installs JDK 21, Android platform 37.0, build-tools 37.0.0, NDK 30.0.16248370, and the Rust Android targets. It tests and runs the repo-owned Metafac factory, then uploads `LiveTrans-debug-<commit SHA>` for seven days. A missing or invalid APK fails the job.
+
+Run the factory locally from the repository root after installing those prerequisites:
+
+```bash
+cargo test --locked --manifest-path .metafac/apk-factory/Cargo.toml
+cargo run --locked --manifest-path .metafac/apk-factory/Cargo.toml
+```
+
+The factory accepts no arguments. Its fixed gates run native formatting, Clippy and tests; Android unit tests; Android lint and Detekt; then `assembleDebug` and a non-empty APK ZIP verification. Failures show a bounded log tail and retain the full command log path.
 ## Metafac status
 
-`metafac prime` reports no trusted plugin entries. This repository has no host-wired Metafac workflow engine. GitHub Actions is the executable CI integration; do not claim the workflow is a Metafac graph or that `metafac prime` executes it.
+`metafac prime` reports no trusted plugin entries. The manual GitHub Actions build workflow explicitly invokes the repo-owned, version-controlled Metafac APK factory. The CLI alone does not discover or run this factory.

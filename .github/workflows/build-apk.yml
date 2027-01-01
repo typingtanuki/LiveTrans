@@ -1,0 +1,56 @@
+name: Build debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install pinned Android SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370"
+
+      - name: Set up Rust and Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Check APK factory formatting
+        run: cargo fmt --manifest-path .metafac/apk-factory/Cargo.toml -- --check
+
+      - name: Lint APK factory
+        run: cargo clippy --locked --manifest-path .metafac/apk-factory/Cargo.toml --all-targets -- -D warnings
+
+      - name: Test APK factory
+        run: cargo test --locked --manifest-path .metafac/apk-factory/Cargo.toml
+
+      - name: Run fixed APK factory
+        run: cargo run --locked --manifest-path .metafac/apk-factory/Cargo.toml
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveTrans-debug-${{ github.sha }}
+          path: composeApp/build/outputs/apk/debug/composeApp-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

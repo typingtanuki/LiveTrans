@@ -3,6 +3,7 @@
 local.properties
 .idea/
 *.iml
-/native/tinyasr-jni/target/
+**/target/
 .source-wiki/.dolt/sql-server.info
-.metafac
+.metafac/*
+!.metafac/apk-factory/
