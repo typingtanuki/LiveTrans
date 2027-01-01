@@ -1,14 +1,21 @@
 # LiveTrans
 
-Android-first Kotlin Multiplatform app for local, multilingual conversation transcription. Download language packages in Settings; tinylid detects among installed language tags, then tinyasr transcribes speech on-device. A silence gap greater than 5 seconds starts a fresh language-detection run.
+LiveTrans is a local, on-device tool for live transcription and live translation in multilingual conversations. It supports many languages through downloadable language models. Download the models you need once; after that, speech recognition and translation run entirely offline. Audio and transcripts are never sent to a server; internet access is only used to download models.
+
+Conversations can stay natural: there is no need to pause between turns or wait for a transcript before continuing. The one requirement is that speakers take turns and do not speak over one another; overlapping speech is not separated reliably. Speech is processed continuously in short windows, with translation queued as each transcript segment arrives. This also makes LiveTrans useful during presentations, where transcript and translation can stay mostly in sync with the slideshow. Actual translation latency depends on the device.
+
+## Silence and language detection
+
+Voice activity detection filters out non-speech audio windows; it does not stop or pause recording. A speech gap longer than five seconds clears the remembered language, so the next speech window starts a fresh language-detection run. Capture continues throughout the gap—the timer resets language context only, not the transcription session.
 
 ## Features
 
 - Android microphone capture as mono 16 kHz audio, with Silero VAD filtering.
+- Automatic language detection among installed language tags, followed by local tinyasr transcription.
+- Optional live translation into a configured target language, shown beneath the original transcript.
 - Alphabetically sorted per-language model entries and filtering in Settings; each language entry downloads its supporting package, and only one ASR model stays loaded at a time.
 - Blue light/dark themes follow the system setting.
-- Local SQLite transcript history with language-switch countdown, forced redetection, Android copy/share, and two-minute in-memory audio for re-transcribing recent segments.
-- No audio or transcript upload. Internet access is used only for model downloads.
+- Local SQLite transcript history, Android copy/share, forced language redetection, and two-minute in-memory audio for re-transcribing recent segments.
 
 ## Model notices
 
@@ -25,8 +32,8 @@ cargo test --manifest-path native/tinyasr-jni/Cargo.toml --locked
 ./gradlew --no-daemon :composeApp:testDebugUnitTest :composeApp:lintDebug detekt :composeApp:assembleDebug
 ```
 
-The Gradle build packages native libraries for arm64-v8a and x86_64. GitHub Actions runs these checks. See the [build guide](docs/how-tos/build-and-verify.md) and [conversation-processing explanation](docs/explanations/conversation-processing.md).
+The Gradle build packages native libraries for arm64-v8a and x86_64. The CI workflow runs the required Rust and Gradle gates. See the [build guide](docs/how-tos/build-and-verify.md) and [conversation-processing explanation](docs/explanations/conversation-processing.md).
 
 ## Pipeline status
 
-CI is integrated through `.github/workflows/ci.yml`. `metafac prime` found no trusted plugins and this repository has no host-wired Metafac workflow engine; do not treat the GitHub Actions workflow as a Metafac graph.
+`.github/workflows/ci.yml` runs the standard quality gates. The manual `.github/workflows/build-apk.yml` workflow invokes the versioned Metafac factory in `.metafac/apk-factory/` and uploads the verified debug APK.
