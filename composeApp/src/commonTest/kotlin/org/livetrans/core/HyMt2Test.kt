@@ -47,4 +47,29 @@ class HyMt2Test {
         assertEquals("Bonjour\n\nEnglish: Hello", segment.exportText())
         assertEquals("Bonjour", segment.copy(translationText = null).exportText())
     }
+
+    @Test
+    fun exportsConversationInChronologicalOrderWithAvailableTranslations() {
+        val newest = TranscriptSegment(
+            id = "newest",
+            languageTag = "en",
+            text = "Good morning",
+            startedAtMillis = 20,
+            endedAtMillis = 30,
+        )
+        val oldest = TranscriptSegment(
+            id = "oldest",
+            languageTag = "fr",
+            text = "Bonjour",
+            startedAtMillis = 10,
+            endedAtMillis = 20,
+            translationText = "Hello",
+            translationLanguageTag = "en",
+        )
+
+        assertEquals(
+            "Bonjour\n\nEnglish: Hello\n\nGood morning",
+            exportConversationText(listOf(newest, oldest)),
+        )
+    }
 }

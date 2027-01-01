@@ -31,7 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.livetrans.core.RECENT_AUDIO_RETENTION_MILLIS
 import org.livetrans.core.TranscriptSegment
-import org.livetrans.core.exportText
+import org.livetrans.core.exportConversationText
 import org.livetrans.core.translationLanguageName
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -52,6 +52,14 @@ internal fun ColumnScope.TranscriptList(state: LiveTransState, actions: LiveTran
     if (state.transcripts.isEmpty()) {
         Text("No transcript segments yet.")
         return
+    }
+    val conversationText = remember(state.transcripts) { exportConversationText(state.transcripts) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = { actions.copyText(conversationText) }) { Text("Copy conversation") }
+        OutlinedButton(onClick = { actions.shareText(conversationText) }) { Text("Share conversation") }
     }
     val languageChoices = remember(state.models) { correctionLanguageOptions(state.models) }
     LazyColumn(
@@ -110,10 +118,6 @@ private fun TranscriptMessage(
                     )
                 } else if (status.isTranslationPending) {
                     Text("Translating…", style = MaterialTheme.typography.bodySmall)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { actions.copyText(segment.exportText()) }) { Text("Copy") }
-                    OutlinedButton(onClick = { actions.shareText(segment.exportText()) }) { Text("Share") }
                 }
             }
             TranscriptLanguageControl(
@@ -195,7 +199,6 @@ private fun TranscriptLanguageButton(
                 style = MaterialTheme.typography.labelMedium,
             )
         }
-        Text(languageName, style = MaterialTheme.typography.labelMedium)
     }
 }
 

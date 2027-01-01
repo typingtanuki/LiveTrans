@@ -46,6 +46,7 @@ class AndroidAppController(context: Context) {
     private val store = AndroidTranscriptStore(appContext)
     private val engine = AndroidTinyAsrEngine(repository)
     private val translationRepository = AndroidHyMt2Repository(appContext)
+    private val translationEngine = AndroidHyMt2Engine(translationRepository.modelFile)
     private lateinit var transcriptTranslator: AndroidTranscriptTranslator
     private lateinit var translationModelInstaller: AndroidHyMt2Installer
     private val microphone = MicrophoneCapture(appContext)
@@ -77,12 +78,18 @@ class AndroidAppController(context: Context) {
     init {
         transcriptTranslator = AndroidTranscriptTranslator(
             translationRepository,
-            AndroidHyMt2Engine(translationRepository.modelFile),
+            translationEngine,
             store,
             mutableState,
             scope,
         )
-        translationModelInstaller = AndroidHyMt2Installer(translationRepository, mutableState, scope)
+        translationModelInstaller = AndroidHyMt2Installer(
+            translationRepository,
+            translationEngine,
+            mutableState,
+            scope,
+        )
+        translationModelInstaller.preload()
         scope.launch {
             refreshModels()
             mutableState.value = mutableState.value.copy(transcripts = store.loadAll())

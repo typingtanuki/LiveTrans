@@ -35,6 +35,9 @@ fun hyMt2Prompt(targetLanguageTag: String, text: String): String =
 fun translationLanguageName(languageTag: String): String =
     TRANSLATION_TARGET_LANGUAGES.firstOrNull { it.tag == languageTag.substringBefore('-') }?.name ?: languageTag
 
+fun exportConversationText(segments: List<TranscriptSegment>): String =
+    segments.asReversed().joinToString("\n\n") { it.exportText() }
+
 fun TranscriptSegment.exportText(): String = buildString {
     append(text)
     translationText?.takeIf(String::isNotBlank)?.let { translation ->
