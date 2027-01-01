@@ -7,7 +7,7 @@
         errorLine1="litertlm = &quot;0.16.1&quot;"
         errorLine2="           ~~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="11"
             column="12"/>
     </issue>
@@ -18,7 +18,7 @@
         errorLine1="kotlin = &quot;2.2.21&quot;"
         errorLine2="         ~~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="3"
             column="10"/>
     </issue>
@@ -29,7 +29,7 @@
         errorLine1="kotlin = &quot;2.2.21&quot;"
         errorLine2="         ~~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="3"
             column="10"/>
     </issue>
@@ -40,7 +40,7 @@
         errorLine1="compose = &quot;1.9.2&quot;"
         errorLine2="          ~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="4"
             column="11"/>
     </issue>
@@ -51,7 +51,7 @@
         errorLine1="compose = &quot;1.9.2&quot;"
         errorLine2="          ~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="4"
             column="11"/>
     </issue>
@@ -62,7 +62,7 @@
         errorLine1="compose = &quot;1.9.2&quot;"
         errorLine2="          ~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="4"
             column="11"/>
     </issue>
@@ -73,7 +73,7 @@
         errorLine1="composeMaterial3 = &quot;1.9.0&quot;"
         errorLine2="                   ~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="5"
             column="20"/>
     </issue>
@@ -84,7 +84,7 @@
         errorLine1="composePlugin = &quot;1.9.2&quot;"
         errorLine2="                ~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="6"
             column="17"/>
     </issue>
@@ -95,7 +95,7 @@
         errorLine1="coroutines = &quot;1.10.2&quot;"
         errorLine2="             ~~~~~~~~">
         <location
-            file="$HOME/dev/livetrans/gradle/libs.versions.toml"
+            file="../gradle/libs.versions.toml"
             line="8"
             column="14"/>
     </issue>
