@@ -1,11 +1,11 @@
 package org.livetrans.core
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ConversationProcessorTest {
     @Test
@@ -30,8 +30,10 @@ class ConversationProcessorTest {
                 }
             },
             installedLanguageTags = setOf("en", "fr"),
-            nowMillis = { now },
-            newId = { "segment-${stored.size}" },
+            options = ConversationProcessorOptions(
+                nowMillis = { now },
+                newId = { "segment-${stored.size}" },
+            ),
         )
 
         processor.processSpeech(floatArrayOf(0.1f))
@@ -70,8 +72,10 @@ class ConversationProcessorTest {
                 override suspend fun append(segment: TranscriptSegment) = Unit
             },
             installedLanguageTags = setOf("en", "fr"),
-            nowMillis = { now },
-            newId = { "id" },
+            options = ConversationProcessorOptions(
+                nowMillis = { now },
+                newId = { "id" },
+            ),
         )
 
         assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
@@ -108,8 +112,10 @@ class ConversationProcessorTest {
                 override suspend fun append(segment: TranscriptSegment) = Unit
             },
             installedLanguageTags = setOf("en", "fr"),
-            nowMillis = { now },
-            newId = { "id" },
+            options = ConversationProcessorOptions(
+                nowMillis = { now },
+                newId = { "id" },
+            ),
         )
 
         processor.processSpeech(floatArrayOf(0.1f))
@@ -133,6 +139,81 @@ class ConversationProcessorTest {
     }
 
     @Test
+    fun keepsSpeakerLanguagePriorAfterThePauseBoundary() = runTest {
+        var now = 1_000L
+        var detectedLanguage: String? = "en"
+        val processor = ConversationProcessor(
+            engine = object : LocalSpeechEngine {
+                override suspend fun detectLanguage(audio: FloatArray, installedLanguageTags: Set<String>) =
+                    detectedLanguage
+
+                override suspend fun transcribe(audio: FloatArray, languageTag: String) = languageTag
+            },
+            store = object : TranscriptStore {
+                override suspend fun append(segment: TranscriptSegment) = Unit
+            },
+            installedLanguageTags = setOf("en"),
+            options = ConversationProcessorOptions(
+                nowMillis = { now },
+                newId = { "id" },
+                speakerIdentifier = object : SpeakerIdentifier {
+                    override suspend fun identify(audio: FloatArray) = "session-speaker-1"
+
+                    override fun reset() = Unit
+                },
+            ),
+        )
+
+        assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        now += SPEAKER_PAUSE_MILLIS + 1
+        detectedLanguage = null
+
+        assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+    }
+
+    @Test
+    fun remembersLanguageSeparatelyForEachDetectedSpeaker() = runTest {
+        var speakerId: String? = "speaker-1"
+        var detectedLanguage: String? = "en"
+        val processor = ConversationProcessor(
+            engine = object : LocalSpeechEngine {
+                override suspend fun detectLanguage(audio: FloatArray, installedLanguageTags: Set<String>) =
+                    detectedLanguage
+
+                override suspend fun transcribe(audio: FloatArray, languageTag: String) = languageTag
+            },
+            store = object : TranscriptStore {
+                override suspend fun append(segment: TranscriptSegment) = Unit
+            },
+            installedLanguageTags = setOf("en", "fr"),
+            options = ConversationProcessorOptions(
+                nowMillis = { 1_000L },
+                newId = { "id" },
+                speakerIdentifier = object : SpeakerIdentifier {
+                    override suspend fun identify(audio: FloatArray): String? = speakerId
+
+                    override fun reset() = Unit
+                },
+            ),
+        )
+
+        assertEquals("en", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        speakerId = "speaker-2"
+        detectedLanguage = "fr"
+        assertEquals("fr", processor.processSpeech(floatArrayOf(0.1f))?.languageTag)
+        speakerId = "speaker-1"
+        detectedLanguage = null
+        val returningFirstSpeaker = processor.processSpeech(floatArrayOf(0.1f))
+
+        assertEquals("en", returningFirstSpeaker?.languageTag)
+        assertEquals("speaker-1", returningFirstSpeaker?.speakerId)
+        speakerId = "speaker-2"
+        val returningSecondSpeaker = processor.processSpeech(floatArrayOf(0.1f))
+        assertEquals("fr", returningSecondSpeaker?.languageTag)
+        assertEquals("speaker-2", returningSecondSpeaker?.speakerId)
+    }
+
+    @Test
     fun ignoresUnknownLanguageAndEmptyTranscript() = runTest {
         var transcript = "   "
         var language = "de"
@@ -142,15 +223,17 @@ class ConversationProcessorTest {
             override suspend fun transcribe(audio: FloatArray, languageTag: String) = transcript
         }
         val processor = ConversationProcessor(
-            engine,
-            object : TranscriptStore {
+            engine = engine,
+            store = object : TranscriptStore {
                 override suspend fun append(segment: TranscriptSegment) {
                     saved += 1
                 }
             },
-            setOf("en"),
-            { 1L },
-            { "unused" },
+            installedLanguageTags = setOf("en"),
+            options = ConversationProcessorOptions(
+                nowMillis = { 1L },
+                newId = { "unused" },
+            ),
         )
 
         assertNull(processor.processSpeech(floatArrayOf(0.1f)))

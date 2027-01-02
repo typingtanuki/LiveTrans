@@ -9,6 +9,7 @@ coroutines = "1.10.2"
 activityCompose = "1.13.1"
 # 0.16.1 is the newest LiteRT-LM release compatible with Kotlin 2.2.21.
 litertlm = "0.16.1"
+sherpaOnnx = "2.0.4"
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

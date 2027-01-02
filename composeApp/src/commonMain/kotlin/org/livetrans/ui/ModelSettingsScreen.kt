@@ -88,6 +88,7 @@ fun SettingsScreen(state: LiveTransState, actions: LiveTransActions) {
                 Text("Done")
             }
         }
+        SpeakerIdentificationSettings(state, actions)
         TranslationSettings(state, actions)
         Text("Language models", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(

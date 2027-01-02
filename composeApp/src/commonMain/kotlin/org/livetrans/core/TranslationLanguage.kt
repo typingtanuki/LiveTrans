@@ -39,6 +39,7 @@ fun exportConversationText(segments: List<TranscriptSegment>): String =
     segments.asReversed().joinToString("\n\n") { it.exportText() }
 
 fun TranscriptSegment.exportText(): String = buildString {
+    speakerId?.substringAfterLast('-')?.toIntOrNull()?.let { append("Speaker $it: ") }
     append(text)
     translationText?.takeIf(String::isNotBlank)?.let { translation ->
         append("\n\n")

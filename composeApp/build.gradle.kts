@@ -1,3 +1,10 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlinMultiplatform)
@@ -5,6 +12,64 @@ plugins {
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.detekt)
 }
+
+val sherpaAarSha256 =
+    "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
+
+fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+val sherpaVersion = libs.versions.sherpaOnnx.get()
+val sherpaAar = layout.buildDirectory.file("dependencies/sherpa-onnx-$sherpaVersion.aar")
+val downloadSherpaAar by tasks.registering {
+    val destination = sherpaAar.get().asFile
+    inputs.property("sherpaVersion", sherpaVersion)
+    outputs.file(sherpaAar)
+    outputs.upToDateWhen { destination.isFile && sha256(destination) == sherpaAarSha256 }
+    doLast {
+        if (destination.isFile && sha256(destination) == sherpaAarSha256) return@doLast
+        destination.parentFile.mkdirs()
+        val temporary = File(destination.parentFile, "${destination.name}.part")
+        temporary.delete()
+        val connection = (
+            URI(
+                "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/" +
+                    "sherpa-onnx-$sherpaVersion.aar",
+            ).toURL().openConnection() as HttpURLConnection
+        ).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+        }
+        try {
+            connection.inputStream.use { input ->
+                temporary.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            check(sha256(temporary) == sherpaAarSha256) {
+                "Downloaded sherpa-onnx AAR failed SHA-256 verification"
+            }
+            Files.move(
+                temporary.toPath(),
+                destination.toPath(),
+                REPLACE_EXISTING,
+            )
+        } finally {
+            connection.disconnect()
+            temporary.delete()
+        }
+    }
+}
+val sherpaAarDependency = files(sherpaAar).builtBy(downloadSherpaAar)
 
 kotlin {
     androidTarget()
@@ -21,6 +86,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.activity.compose)
             implementation(libs.litertlm.android)
+            implementation(sherpaAarDependency)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -38,6 +104,9 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
+        ndk {
+            abiFilters += setOf("arm64-v8a", "x86_64")
+        }
     }
 
     ndkVersion = "30.0.16248370"

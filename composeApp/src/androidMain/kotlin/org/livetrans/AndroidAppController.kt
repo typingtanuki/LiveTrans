@@ -20,11 +20,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.livetrans.core.AndroidModelRepository
+import org.livetrans.core.AndroidSpeakerIdentifier
+import org.livetrans.core.AndroidSpeakerModelRepository
 import org.livetrans.core.AndroidTinyAsrEngine
 import org.livetrans.core.AndroidTranscriptStore
 import org.livetrans.core.AndroidHyMt2Engine
 import org.livetrans.core.AndroidHyMt2Repository
 import org.livetrans.core.ConversationProcessor
+import org.livetrans.core.ConversationProcessorOptions
 import org.livetrans.core.MicrophoneCapture
 import org.livetrans.core.RecentAudioBuffer
 import org.livetrans.core.ASR_MODEL_CATALOG
@@ -43,12 +46,14 @@ class AndroidAppController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val repository = AndroidModelRepository(appContext)
+    private val speakerModelRepository = AndroidSpeakerModelRepository(appContext)
     private val store = AndroidTranscriptStore(appContext)
     private val engine = AndroidTinyAsrEngine(repository)
     private val translationRepository = AndroidHyMt2Repository(appContext)
     private val translationEngine = AndroidHyMt2Engine(translationRepository.modelFile)
     private lateinit var transcriptTranslator: AndroidTranscriptTranslator
     private lateinit var translationModelInstaller: AndroidHyMt2Installer
+    private lateinit var speakerModelInstaller: AndroidSpeakerModelInstaller
     private val microphone = MicrophoneCapture(appContext)
     private val recentAudio = RecentAudioBuffer(SystemClock::elapsedRealtime)
     private val transcriptCorrection = AndroidTranscriptCorrection(engine, store, recentAudio)
@@ -56,6 +61,7 @@ class AndroidAppController(context: Context) {
     private var countdownJob: Job? = null
     private var audioExpiryJob: Job? = null
     private var processor: ConversationProcessor? = null
+    private var activeSpeakerIdentifier: AndroidSpeakerIdentifier? = null
 
     private val mutableState = MutableStateFlow(
         LiveTransState(
@@ -71,6 +77,8 @@ class AndroidAppController(context: Context) {
                 ?.takeIf { target -> TRANSLATION_TARGET_LANGUAGES.any { it.tag == target } },
             translationModelInstalled = translationRepository.isInstalled(),
             translationModelDownloadProgress = translationRepository.partialProgress(),
+            speakerModelInstalled = speakerModelRepository.isInstalled(),
+            speakerModelDownloadProgress = speakerModelRepository.partialProgress(),
         ),
     )
     val state: StateFlow<LiveTransState> = mutableState.asStateFlow()
@@ -89,6 +97,11 @@ class AndroidAppController(context: Context) {
             mutableState,
             scope,
         )
+        speakerModelInstaller = AndroidSpeakerModelInstaller(
+            speakerModelRepository,
+            mutableState,
+            scope,
+        ) { stopRecording() }
         translationModelInstaller.preload()
         scope.launch {
             refreshModels()
@@ -170,13 +183,21 @@ class AndroidAppController(context: Context) {
                 engine.openInstalledModels()
                 val languageTags = engine.installedLanguageTags()
                 check(languageTags.isNotEmpty()) { "Install a language package first" }
+                activeSpeakerIdentifier = if (speakerModelRepository.isInstalled()) {
+                    AndroidSpeakerIdentifier(speakerModelRepository.modelFile)
+                } else {
+                    null
+                }
                 val activeProcessor = ConversationProcessor(
                     engine = engine,
                     store = store,
                     installedLanguageTags = languageTags,
-                    nowMillis = SystemClock::elapsedRealtime,
-                    timestampMillis = System::currentTimeMillis,
-                    newId = { UUID.randomUUID().toString() },
+                    options = ConversationProcessorOptions(
+                        nowMillis = SystemClock::elapsedRealtime,
+                        timestampMillis = System::currentTimeMillis,
+                        newId = { UUID.randomUUID().toString() },
+                        speakerIdentifier = activeSpeakerIdentifier,
+                    ),
                 )
                 processor = activeProcessor
                 mutableState.value = mutableState.value.copy(isRecording = true, status = "Listening on this device.")
@@ -247,12 +268,16 @@ class AndroidAppController(context: Context) {
                 mutableState.update { it.copy(targetLanguageTag = command.languageTag) }
             }
             LiveTransCommand.DownloadTranslationModel -> translationModelInstaller.download()
+            LiveTransCommand.DownloadSpeakerModel -> speakerModelInstaller.download()
+            LiveTransCommand.RemoveSpeakerModel -> speakerModelInstaller.remove()
         }
     }
 
 
     fun close() {
         scope.coroutineContext[Job]?.invokeOnCompletion {
+            activeSpeakerIdentifier?.close()
+            activeSpeakerIdentifier = null
             engine.close()
             transcriptTranslator.close()
             store.close()
@@ -304,6 +329,8 @@ class AndroidAppController(context: Context) {
             countdownJob?.cancel()
             countdownJob = null
             activeProcessor.reset()
+            activeSpeakerIdentifier?.close()
+            activeSpeakerIdentifier = null
             updateSessionStatus()
             mutableState.value = mutableState.value.copy(isRecording = false)
         }

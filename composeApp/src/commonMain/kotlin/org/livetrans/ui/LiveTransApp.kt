@@ -76,6 +76,9 @@ data class LiveTransState(
     val translationModelInstalled: Boolean = false,
     val translationModelDownloading: Boolean = false,
     val translationModelDownloadProgress: Float? = null,
+    val speakerModelInstalled: Boolean = false,
+    val speakerModelDownloading: Boolean = false,
+    val speakerModelDownloadProgress: Float? = null,
     val pendingTranslationSegmentIds: Set<String> = emptySet(),
 )
 
@@ -88,6 +91,8 @@ sealed interface LiveTransCommand {
     data class CorrectTranscript(val segmentId: String, val languageTag: String) : LiveTransCommand
     data class SetTranslationTarget(val languageTag: String?) : LiveTransCommand
     data object DownloadTranslationModel : LiveTransCommand
+    data object DownloadSpeakerModel : LiveTransCommand
+    data object RemoveSpeakerModel : LiveTransCommand
 }
 
 data class LiveTransActions(

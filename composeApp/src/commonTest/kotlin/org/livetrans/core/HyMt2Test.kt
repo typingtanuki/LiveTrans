@@ -49,6 +49,20 @@ class HyMt2Test {
     }
 
     @Test
+    fun exportsSpeakerLabelsWithTheirTranscriptText() {
+        val segment = TranscriptSegment(
+            id = "speaker-segment",
+            languageTag = "fr",
+            text = "Bonjour",
+            startedAtMillis = 10,
+            endedAtMillis = 20,
+            speakerId = "session-speaker-2",
+        )
+
+        assertEquals("Speaker 2: Bonjour", segment.exportText())
+    }
+
+    @Test
     fun exportsConversationInChronologicalOrderWithAvailableTranslations() {
         val newest = TranscriptSegment(
             id = "newest",

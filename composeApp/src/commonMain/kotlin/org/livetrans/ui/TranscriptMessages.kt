@@ -1,8 +1,8 @@
 package org.livetrans.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -25,13 +26,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.livetrans.core.RECENT_AUDIO_RETENTION_MILLIS
 import org.livetrans.core.TranscriptSegment
 import org.livetrans.core.exportConversationText
+import org.livetrans.core.speakerColorIndex
 import org.livetrans.core.translationLanguageName
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -39,6 +43,26 @@ private const val CORRECTION_RING_SIZE_DP = 40
 private const val CORRECTION_RING_STROKE_DP = 2
 private const val CORRECTION_SPINNER_SIZE_DP = 20
 private const val CORRECTION_SPINNER_STROKE_DP = 2
+private const val SPEAKER_DOT_SIZE_DP = 8
+private const val SPEAKER_COLOR_BLUE = 0xFF1565C0
+private const val SPEAKER_COLOR_TEAL = 0xFF00897B
+private const val SPEAKER_COLOR_RED = 0xFFC62828
+private const val SPEAKER_COLOR_PURPLE = 0xFF6A1B9A
+private const val SPEAKER_COLOR_ORANGE = 0xFFEF6C00
+private const val SPEAKER_COLOR_GREEN = 0xFF2E7D32
+private const val SPEAKER_COLOR_PINK = 0xFFAD1457
+private const val SPEAKER_COLOR_CYAN = 0xFF00838F
+
+private val SPEAKER_COLORS = listOf(
+    Color(SPEAKER_COLOR_BLUE),
+    Color(SPEAKER_COLOR_TEAL),
+    Color(SPEAKER_COLOR_RED),
+    Color(SPEAKER_COLOR_PURPLE),
+    Color(SPEAKER_COLOR_ORANGE),
+    Color(SPEAKER_COLOR_GREEN),
+    Color(SPEAKER_COLOR_PINK),
+    Color(SPEAKER_COLOR_CYAN),
+)
 
 private data class TranscriptLanguageStatus(
     val retainedMillis: Long?,
@@ -106,6 +130,25 @@ private fun TranscriptMessage(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                segment.speakerId?.let { speakerId ->
+                    val paletteIndex = speakerColorIndex(speakerId, SPEAKER_COLORS.size)
+                    val speakerNumber = speakerId.substringAfterLast('-').toIntOrNull()
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(SPEAKER_DOT_SIZE_DP.dp)
+                                .background(SPEAKER_COLORS[paletteIndex], CircleShape),
+                        )
+                        Text(
+                            speakerNumber?.let { "Speaker $it" } ?: "Speaker",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SPEAKER_COLORS[paletteIndex],
+                        )
+                    }
+                }
                 Text(segment.text)
                 val translation = segment.translationText?.takeIf(String::isNotBlank)
                 if (translation != null) {
